@@ -12,7 +12,7 @@
 - `js/dict-data.js` 内蔵辞書(約2万語)/ `data.js` モンスター・ステージ / `save.js` セーブ
 - `audio.js` 効果音・BGM / `board.js` 盤面・辞書読込 / `damage.js` ダメージ計算
 - `game.js` 状態 / `ui.js` 描画 / `items.js` 経験値・宝箱・ドラッグ / `battle.js` 戦闘 / `main.js` 入力・起動
-- `data/dictionary.json` 拡張辞書(約6.9万語)/ `data/proper-nouns.json` 固有名詞(約400語)
+- `data/dictionary.json` 拡張辞書(約6.9万語)/ `data/proper-nouns.json` 固有名詞 / `data/monsters.json` モンスター / `data/stages.json` エリア・能力・追加効果・ボス名 / `data/balance.json` ダメージ倍率(サーバーで動かすと内蔵値を上書きします)
 
 ## ライセンス
 辞書データは SudachiDict (Apache License 2.0) から抽出しています。配布時は表記と

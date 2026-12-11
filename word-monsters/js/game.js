@@ -2,26 +2,26 @@
 let G=null,lock=false,timer=null,tleft=0;
 const app=$=document.getElementById("app");
 const h=(t,c,x="")=>`<${t} class="${c}" ${x}`;
-function goTitle(){clearInterval(timer);bgm(null);G=null;
- app.innerHTML=`<h1>WORD<br>MONSTERS</h1><div class="sub">言葉を作って、モンスターと戦え!</div>
+function goTitle(){app.classList.remove("defeat");clearInterval(timer);bgm(null);G=null;
+ app.innerHTML=`<h1>WORD MONSTERS</h1><div class="sub">言葉を作って、モンスターと戦え!</div>
  <div class="card"><div class="mon">${MON[S.mon].e}</div><div style="text-align:center">相棒:${MON[S.mon].n}${["","★","★★"][evo(S.mon)]}(Lv${S.lv[S.mon]} EXP ${(S.xp&&S.xp[S.mon])||0}/${S.lv[S.mon]*40}) 🪙${S.coins} 🧪${(S.items&&S.items.potion)||0}</div>
  <div class="row" style="margin-top:8px">${Object.keys(MON).filter(own).map(k=>`<button class="${k==S.mon?"g":""}" onclick="S.mon='${k}';save();goTitle()">${MON[k].e}</button>`).join("")}</div>
- <div style="font-size:13px;text-align:center;margin-top:6px">スキル:${MON[S.mon].sk}</div></div>
+ <div style="font-size:13px;text-align:center;margin-top:6px">スキル:${MON[S.mon].sk}<br>言葉ボーナス: 攻撃+${Math.round((WB().atk-1)*100)}% HP+${Math.round((WB().hp-1)*100)}% (${Object.keys(S.dex||{}).length}語)</div></div>
  <button class="g" onclick="stageSel()">⚔️ ストーリー</button>
  <button class="s" onclick="startVs()">👥 2人対戦</button>
  <button onclick="startChallenge()">⏱ チャレンジ(60秒)  ハイスコア ${S.best}</button>
  <button onclick="startChallenge(1)">📅 デイリー(同じ初期盤面) ${S.dly&&S.dly.d==new Date().toISOString().slice(0,10)?"本日 "+S.dly.s:"未挑戦"}</button>
- <div class="row"><button onclick="monInfo()">📖 モンスター</button><button onclick="settings()">⚙ 設定</button><button onclick="dexScreen()">📚 図鑑</button></div>
- <button onclick="if(confirm('セーブを消去しますか?')){localStorage.removeItem(SV);load();goTitle()}" style="background:#444;box-shadow:0 4px 0 #222">データ初期化</button><div style="font-size:11px;opacity:.6;text-align:center">辞書: SudachiDict (Apache License 2.0) / v4</div>`}
+ <div class="row"><button onclick="monInfo()">📖 仲間</button><button onclick="settings()">⚙ 設定</button><button onclick="dexScreen()">📚 図鑑</button><button onclick="dictScreen()">🔎 辞書</button></div>
+ <button onclick="if(confirm('セーブを消去しますか?')){localStorage.removeItem(SV);load();goTitle()}" style="background:#444;box-shadow:0 4px 0 #222">データ初期化</button><div style="font-size:11px;opacity:.6;text-align:center">辞書: SudachiDict (Apache License 2.0) / v7</div>`}
 function stageSel(){const un=Math.min(100,S.clear.length?Math.max(...S.clear)+1:1);
- app.innerHTML=`<div class="row" style="flex:0"><button onclick="goTitle()" style="flex:0 0 90px">戻る</button><div style="align-self:center;text-align:center">ステージ選択 (解放 ${un}/100)</div></div>
+ app.innerHTML=`<div class="row" style="flex:0"><button onclick="goTitle()" style="flex:0 0 90px">戻る</button><div style="align-self:center;text-align:center">ステージ選択 (解放 ${un}/100)</div><button onclick="statsScreen()" style="flex:0 0 60px">📊</button></div>
  <div class="stages">${Array.from({length:100},(_,i)=>{const n=i+1,st=stage(n);return `<button class="${S.clear.includes(n)?"c":n%10==0?"g":""}" ${n>un?"disabled":""} onclick="startStory(${n})">${n%10==0?"👑":""}${n}</button>`}).join("")}</div>`}
-function mk(mode,n){const b=fill(Array(16).fill(null));
- G={mode,b,sel:[],used:new Set(),combo:0,turn:0,pow:1,cd:0,coin:0,score:0,pHP:100+S.lv[S.mon]*20,over:false};G.pMax=G.pHP;G.gg=[0,0];G.sp=[];spawn();
+function mk(mode,n){app.classList.remove("defeat");const b=fill(Array(16).fill(null));
+ G={mode,b,sel:[],used:new Set(),combo:0,turn:0,pow:1,cd:0,coin:0,score:0,pHP:Math.round((100+S.lv[S.mon]*20)*WB().hp),over:false};G.pMax=G.pHP;G.gg=[0,0];G.sp=[];spawn();
  if(mode=="story"){G.st=stage(n);G.eHP=G.eMax=G.st.hp}
  if(mode=="vs"){G.hp=[1000,1000];G.p=0}
  if(mode=="ch"){G.tl=60}}
-function startStory(n){mk("story",n);const s=G.st;if(s.boss)[80,70,60].forEach((f,i)=>setTimeout(()=>beep(f,.4,"sawtooth",.3),i*250));
+function startStory(n){mk("story",n);const s=G.st;G.t0=Date.now();rec(n,"try");if(s.boss)[80,70,60].forEach((f,i)=>setTimeout(()=>beep(f,.4,"sawtooth",.3),i*250));
  app.innerHTML=`<div class="ov" onclick="bt()"><div class="${s.boss?"boss":""}" style="font-size:${s.boss?34:22}px">${s.boss?"⚠️ BOSS ⚠️":"STAGE "+s.n}</div><div class="mon ${s.boss?"boss":""}" style="font-size:${s.boss?84:56}px">${s.name.split(" ").pop()}</div><div style="font-size:16px">${s.area} / 属性:${s.attr}<br>能力:${ABIL[s.ab][0]} + ${MOD[s.md][0]}<br>${s.tip}</div><button>戦う</button></div>`;window.bt=()=>{bgm(s.boss?"b":"n");draw();if(s.md==1)setTimeout(enemyTurn,900);if(TL(s))tick(TL(s),enemyTurn)}}
 function startVs(){mk("vs");bgm("v");G.pHP=0;G.bt=1;handover()}
 function startChallenge(dl){mk("ch");G.rule=dl?0:Math.random()*4|0;if(dl){G.daily=1;G.rng=mulb(+new Date().toISOString().slice(0,10).replace(/-/g,""));G.sp=[];G.b=fill(Array(16).fill(null));spawn()}bgm("v");draw();clearInterval(timer);tleft=60;timer=setInterval(()=>{tleft--;const e=document.getElementById("tm");if(e)e.textContent="⏱"+tleft;if(tleft<=0){clearInterval(timer);G.over=true;if(G.daily){const dd=new Date().toISOString().slice(0,10);if(!S.dly||S.dly.d!=dd||G.score>S.dly.s)S.dly={d:dd,s:G.score};save()}else if(G.score>S.best){S.best=G.score;save()}end(`タイムアップ!<br>スコア ${G.score}<br>${G.score>=S.best?"ハイスコア!":""}`)}},1000)}
