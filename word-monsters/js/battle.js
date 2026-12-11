@@ -1,7 +1,7 @@
 /* ===== 戦闘 ===== */
 function skill(){if(lock||G.cd>0)return;const a=S.mon;G.cd=4;
  if(a=="火"){G.pow=2;fl("ATK×2","#ff8a3d")}if(a=="水"){G.pHP=Math.min(G.pMax,G.pHP+Math.round(G.pMax*.25));fl("回復","#5dade2")}if(a=="木"){G.combo+=3;fl("COMBO+3","#58d68d")}if(a=="雷"){G.pow=1.5;G.combo++;fl("雷撃","#ffe24a")}if(a=="光"){G.pHP=Math.min(G.pMax,G.pHP+Math.round(G.pMax*.15));G.b=fill(Array(16).fill(null));G.sel=[];fl("聖光","#fff6b0")}if(a=="闇"){G.pow=3;G.pHP=Math.max(1,G.pHP-Math.round(G.pMax*.1));fl("闇の契約","#8a4dff")}sfx.ok();draw();fx(ACOL[a],MON[a].sk.split("(")[0]);setTimeout(()=>fx(ACOL[a]),180);[392,523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.15,"sawtooth",.12),i*70));app.classList.add("shake");setTimeout(()=>app.classList.remove("shake"),300)}
-function submit(){if(lock||G.over)return;const w=G.sel.map(i=>G.b[i]).join("");const s=G.st;
+function submit(){if(lock||G.over)return;for(let k=1;k<G.sel.length;k++)if(!adj(G.sel[k-1],G.sel[k])){G.sel=[];draw();return msg("なぞって選んでください");}const w=G.sel.map(i=>G.b[i]).join("");const s=G.st;
  if(w.length<2)return msg("2文字以上選んでください");
  if(s&&s.ab==1&&0)return;
  if(!DSET.has(w)){sfx.ng();return msg(`「${w}」は辞書にありません`)}
