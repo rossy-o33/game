@@ -1,0 +1,18 @@
+# WORD MONSTERS
+
+日本語文字パズルRPG(4×4 FREE方式 / 100ステージ / 2人対戦 / チャレンジ)
+
+## 起動方法
+- `index.html` をブラウザで開くだけで遊べます(サーバー不要)。
+- 辞書を増やす場合は、ローカルサーバーで動かし、`data/dictionary.json` を置くと自動で追加読み込みされます。
+  - 例: このフォルダで `python3 -m http.server 8000` → http://localhost:8000/
+
+## 構成
+- `js/dict-data.js` 内蔵辞書(約2万語)/ `data.js` モンスター・ステージ / `save.js` セーブ
+- `audio.js` 効果音・BGM / `board.js` 盤面・辞書読込 / `damage.js` ダメージ計算
+- `game.js` 状態 / `ui.js` 描画 / `items.js` 経験値・宝箱・ドラッグ / `battle.js` 戦闘 / `main.js` 入力・起動
+- `data/dictionary.json` 拡張辞書(約6.9万語)/ `data/proper-nouns.json` 固有名詞(約400語)
+
+## ライセンス
+辞書データは SudachiDict (Apache License 2.0) から抽出しています。配布時は表記と
+ライセンス文(https://www.apache.org/licenses/LICENSE-2.0)を同梱してください。
