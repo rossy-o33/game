@@ -1,0 +1,29 @@
+:root{--bg:#1b1240;--bg2:#3a1c71;--card:#ffffff1a;--tx:#fff;--ac:#ffd86b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;touch-action:manipulation}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:linear-gradient(160deg,var(--bg),var(--bg2));color:var(--tx);font-family:"Hiragino Maru Gothic ProN","Yu Gothic",sans-serif}
+#app{height:100%;max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px calc(env(safe-area-inset-bottom,0px) + 8px);display:flex;flex-direction:column;gap:8px;position:relative}
+h1{font-size:34px;text-align:center;margin:30px 0 4px;letter-spacing:2px;color:var(--ac);text-shadow:0 0 18px #ffb300}
+.sub{text-align:center;opacity:.8;margin-bottom:10px}
+button{font:inherit;color:#fff;border:0;border-radius:14px;padding:14px;min-height:50px;background:linear-gradient(#7b5cff,#5133c9);box-shadow:0 4px 0 #2a1a80;font-weight:700}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #2a1a80}
+button:disabled{opacity:.35}
+button.g{background:linear-gradient(#ffb347,#e67e00);box-shadow:0 4px 0 #8a4a00}
+button.s{background:linear-gradient(#3ec28f,#1f8a62);box-shadow:0 4px 0 #0f5a40}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.bar{height:16px;border-radius:9px;background:#0006;overflow:hidden}.bar i{display:block;height:100%;transition:width .4s}
+.card{background:var(--card);border-radius:14px;padding:10px}
+#grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;flex:0 0 auto}
+.t{aspect-ratio:1;font-size:clamp(26px,9vw,40px);font-weight:800;border-radius:16px;background:linear-gradient(#fff,#d8d0ff);color:#32207a;box-shadow:0 4px 0 #8c7bd6;display:flex;align-items:center;justify-content:center;position:relative;padding:0;min-height:0}
+.t.on{background:linear-gradient(#ffe27a,#ffb300);box-shadow:0 0 16px #ffd86b,0 4px 0 #a86f00;transform:scale(1.06)}
+.t b{position:absolute;top:3px;right:6px;font-size:12px}
+#sel{min-height:42px;font-size:26px;text-align:center;letter-spacing:4px;font-weight:800;display:flex;align-items:center;justify-content:center}
+#msg{text-align:center;min-height:22px;color:#ffd0d0;font-size:14px}
+.stages{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;overflow:auto;flex:1;align-content:start}
+.stages button{padding:8px 0;min-height:48px;font-size:15px}
+.stages button.c{background:linear-gradient(#3ec28f,#1f8a62);box-shadow:0 4px 0 #0f5a40}
+.fl{position:absolute;left:50%;top:22%;font-size:44px;font-weight:900;color:#fff;text-shadow:0 0 10px #f0f,0 2px 0 #000;animation:up 1s forwards;pointer-events:none;z-index:5}
+@keyframes up{to{transform:translate(-50%,-80px);opacity:0}}
+@keyframes sh{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.shake{animation:sh .3s}
+.ov{position:absolute;inset:0;background:#0009;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;z-index:9;text-align:center;font-size:22px;padding:20px}
+.mon{font-size:56px;text-align:center;line-height:1.1}#grid,.t{touch-action:none}.row.sm{gap:6px}.row.sm button{padding:6px 2px;min-height:44px;font-size:13px;white-space:nowrap}.boss{animation:bs .8s infinite alternate;color:#ff6b6b;text-shadow:0 0 20px red}@keyframes bs{to{transform:scale(1.2)}}@keyframes fall{to{transform:translateY(110vh) rotate(360deg)}}
