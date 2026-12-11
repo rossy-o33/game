@@ -2,8 +2,12 @@
 const CNT=w=>{const m={};for(const c of w)m[c]=(m[c]||0)+1;return m};
 const DC=DICT.map(w=>[w,CNT(w)]);
 function canMake(b){const m=CNT(b.filter(x=>x));return DC.some(([w,c])=>Object.keys(c).every(k=>(m[k]||0)>=c[k]))}
+const DIRS=[[0,1],[1,0],[1,1],[1,-1],[0,-1],[-1,0],[-1,-1],[-1,1]];
+const CORE=DICT.slice(0,CORE_N).filter(w=>w.length>=2&&w.length<=4),CSET=new Set(CORE);
+function canLine(b){const u=(G&&G.used)||null;for(let y=0;y<4;y++)for(let x=0;x<4;x++)for(const[dy,dx]of DIRS){let s="";for(let k=0;k<4;k++){const yy=y+dy*k,xx=x+dx*k;if(yy<0||yy>3||xx<0||xx>3)break;s+=b[yy*4+xx];if(k>=1&&CSET.has(s)&&!(u&&u.has(s)))return true}}return false}
+function plant(b){const u=(G&&G.used)||null,cs=CORE.filter(w=>!(u&&u.has(w))),w=cs[Math.random()*cs.length|0],L=w.length;for(let t=0;t<40;t++){const d=DIRS[Math.random()*8|0],y=Math.random()*4|0,x=Math.random()*4|0,ey=y+d[0]*(L-1),ex=x+d[1]*(L-1);if(ey<0||ey>3||ex<0||ex>3)continue;[...w].forEach((c,k)=>b[(y+d[0]*k)*4+x+d[1]*k]=c);return}}
 function fill(b){for(let i=0;i<16;i++)if(!b[i])b[i]=WPOOL[Math.random()*WPOOL.length|0];
- let g=0;while(!canMake(b)&&g++<50){const w=DICT[Math.random()*DICT.length|0];if(w.length>4)continue;const ix=[...Array(16).keys()].sort(()=>Math.random()-.5);[...w].forEach((c,k)=>b[ix[k]]=c)}
+ let g=0;while(!canLine(b)&&g++<40)plant(b);
  return b}
 /* 外部辞書(data/dictionary.json があれば追加読込。配列または{words:[]}) */
 fetch("data/dictionary.json").then(r=>r.json()).then(j=>{(j.words||j).forEach(w=>{if(w.length>1&&!DSET.has(w)){DICT.push(w);DSET.add(w);DC.push([w,CNT(w)])}})}).catch(()=>{});
