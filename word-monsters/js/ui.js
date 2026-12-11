@@ -1,0 +1,18 @@
+/* ===== 描画 ===== */
+function draw(){const s=G.st,m=G.mode;let top="";
+ if(m=="story")top=`<div class="card"><b>${s.name}</b> [${s.attr}] ${ABIL[s.ab][0]}+${MOD[s.md][0]}${(s.md==2||s.md==3)?"「"+s.wk+"」":""}<div class="bar"><i id="eb" style="width:${G.eHP/G.eMax*100}%;background:#ff5d6c"></i></div><div style="font-size:12px">敵HP ${G.eHP}/${G.eMax}</div></div>`;
+ if(m=="vs")top=`<div class="card">P1 ${G.hp[0]} <div class="bar"><i style="width:${G.hp[0]/10}%;background:#58d68d"></i></div>P2 ${G.hp[1]}<div class="bar"><i style="width:${G.hp[1]/10}%;background:#5dade2"></i></div></div>`;
+ if(m=="ch")top=`<div class="card">スコア <b>${G.score}</b> ハイスコア ${S.best}<br><small>ルール: ${["通常","3文字以上のみ有効","6文字以上で得点×3","全得点×2"][G.rule]}</small></div>`;
+ const mine=m=="story"?`<div class="bar"><i style="width:${G.pHP/G.pMax*100}%;background:#58d68d"></i></div>`:"";
+ app.innerHTML=`${top}${mine}<div class="row" style="flex:0;align-items:center;font-size:14px"><div id="tm">${m=="ch"?"⏱"+tleft:m=="vs"?"⏱"+tleft:""}</div><div>${m=="vs"?"手番:P"+(G.p+1):MON[S.mon].e+" HP"+G.pHP}</div><div>コンボ ${G.combo}${G.pow>1?" 🔥":""}</div></div>
+ <div id="sel">${G.sel.map(i=>G.b[i]).join("")||"<span style='opacity:.4;font-size:16px'>文字をタップして言葉を作ろう</span>"}</div><div id="msg"></div>
+ <div id="grid">${G.b.map((c,i)=>`<button class="t ${G.sel.includes(i)?"on":""}" data-i="${i}">${c}${G.sel.includes(i)?`<b>${G.sel.indexOf(i)+1}</b>`:""}</button>`).join("")}</div>
+ <div class="row"><button onclick="G.sel=[];draw()">戻す</button><button class="g" onclick="submit()" ${G.sel.length<2?"disabled":""}>決定 (${G.sel.length})</button></div>
+ <div class="row sm">${m=="story"?`<button class="s" onclick="skill()" ${G.cd>0?"disabled":""}>スキル${G.cd>0?"("+G.cd+")":""}</button><button onclick="potion()" ${(S.items&&S.items.potion>0)?"":"disabled"}>🧪×${S.items?S.items.potion||0:0}</button>`:""}<button onclick="shuffleB()" ${m=="story"?"":"style='display:none'"}>🔄再生成</button><button onclick="goTitle()" style="background:#444;box-shadow:0 4px 0 #222">やめる</button></div>${m=="story"?`<div class="row sm"><button onclick="useItem('bomb')" ${(S.items&&S.items.bomb>0)?"":"disabled"}>💣×${S.items?S.items.bomb||0:0}</button><button onclick="useItem('elixir')" ${(S.items&&S.items.elixir>0)?"":"disabled"}>🧴×${S.items?S.items.elixir||0:0}</button></div>`:""}`}
+const msg=t=>{const e=document.getElementById("msg");if(e)e.textContent=t};
+function pick(i){if(lock||G.over)return;const k=G.sel.indexOf(i);k>=0?G.sel.splice(k,1):G.sel.push(i);sfx.sel();draw()}
+function shuffleB(){if(lock)return;G.b=fill(Array(16).fill(null));G.sel=[];draw()}
+const ACOL={火:"#ff6a3d",水:"#3da5ff",木:"#58d68d",雷:"#ffe24a",光:"#fff6b0",闇:"#8a4dff"};
+function fx(c,big){const d=document.createElement("div");d.style.cssText="position:absolute;inset:0;background:"+c+";opacity:.35;pointer-events:none;z-index:4;transition:opacity .4s";app.appendChild(d);setTimeout(()=>d.style.opacity=0,30);setTimeout(()=>d.remove(),500);if(big){const p=document.createElement("div");p.className="fl";p.style.top="58%";p.style.fontSize="54px";p.textContent=big;app.appendChild(p);setTimeout(()=>p.remove(),1000)}}
+function confetti(){const E=["🎉","✨","⭐","🎊"];for(let i=0;i<26;i++){const d=document.createElement("div");d.textContent=E[i%4];d.style.cssText=`position:absolute;top:-30px;left:${Math.random()*100}%;font-size:26px;z-index:10;animation:fall ${2+Math.random()*2}s linear forwards;pointer-events:none`;app.appendChild(d);setTimeout(()=>d.remove(),4200)}}
+function fl(t,c){const d=document.createElement("div");d.className="fl";d.textContent=t;if(c)d.style.color=c;app.appendChild(d);setTimeout(()=>d.remove(),1000)}

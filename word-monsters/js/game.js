@@ -1,0 +1,30 @@
+/* ===== 状態 ===== */
+let G=null,lock=false,timer=null,tleft=0;
+const app=$=document.getElementById("app");
+const h=(t,c,x="")=>`<${t} class="${c}" ${x}`;
+function goTitle(){clearInterval(timer);bgm(null);G=null;
+ app.innerHTML=`<h1>WORD<br>MONSTERS</h1><div class="sub">言葉を作って、モンスターと戦え!</div>
+ <div class="card"><div class="mon">${MON[S.mon].e}</div><div style="text-align:center">相棒:${MON[S.mon].n}(Lv${S.lv[S.mon]} EXP ${(S.xp&&S.xp[S.mon])||0}/${S.lv[S.mon]*40}) 🪙${S.coins} 🧪${(S.items&&S.items.potion)||0}</div>
+ <div class="row" style="margin-top:8px">${Object.keys(MON).filter(own).map(k=>`<button class="${k==S.mon?"g":""}" onclick="S.mon='${k}';save();goTitle()">${MON[k].e}</button>`).join("")}</div>
+ <div style="font-size:13px;text-align:center;margin-top:6px">スキル:${MON[S.mon].sk}</div></div>
+ <button class="g" onclick="stageSel()">⚔️ ストーリー</button>
+ <button class="s" onclick="startVs()">👥 2人対戦</button>
+ <button onclick="startChallenge()">⏱ チャレンジ(60秒)  ハイスコア ${S.best}</button>
+ <div class="row"><button onclick="monInfo()">📖 モンスター</button><button onclick="settings()">⚙ 設定</button></div>
+ <button onclick="if(confirm('セーブを消去しますか?')){localStorage.removeItem(SV);load();goTitle()}" style="background:#444;box-shadow:0 4px 0 #222">データ初期化</button><div style="font-size:11px;opacity:.6;text-align:center">辞書: SudachiDict (Apache License 2.0)</div>`}
+function stageSel(){const un=Math.min(100,S.clear.length?Math.max(...S.clear)+1:1);
+ app.innerHTML=`<div class="row" style="flex:0"><button onclick="goTitle()" style="flex:0 0 90px">戻る</button><div style="align-self:center;text-align:center">ステージ選択 (解放 ${un}/100)</div></div>
+ <div class="stages">${Array.from({length:100},(_,i)=>{const n=i+1,st=stage(n);return `<button class="${S.clear.includes(n)?"c":n%10==0?"g":""}" ${n>un?"disabled":""} onclick="startStory(${n})">${n%10==0?"👑":""}${n}</button>`}).join("")}</div>`}
+function mk(mode,n){const b=fill(Array(16).fill(null));
+ G={mode,b,sel:[],used:new Set(),combo:0,turn:0,pow:1,cd:0,coin:0,score:0,pHP:100+S.lv[S.mon]*20,over:false};G.pMax=G.pHP;
+ if(mode=="story"){G.st=stage(n);G.eHP=G.eMax=G.st.hp}
+ if(mode=="vs"){G.hp=[1000,1000];G.p=0}
+ if(mode=="ch"){G.tl=60}}
+function startStory(n){mk("story",n);const s=G.st;if(s.boss)[80,70,60].forEach((f,i)=>setTimeout(()=>beep(f,.4,"sawtooth",.3),i*250));
+ app.innerHTML=`<div class="ov" onclick="bt()"><div class="${s.boss?"boss":""}" style="font-size:${s.boss?34:22}px">${s.boss?"⚠️ BOSS ⚠️":"STAGE "+s.n}</div><div class="mon ${s.boss?"boss":""}" style="font-size:${s.boss?84:56}px">${s.name.split(" ").pop()}</div><div style="font-size:16px">${s.area} / 属性:${s.attr}<br>能力:${ABIL[s.ab][0]} + ${MOD[s.md][0]}<br>${s.tip}</div><button>戦う</button></div>`;window.bt=()=>{bgm(s.boss?"b":"n");draw();if(s.md==1)setTimeout(enemyTurn,900);if(TL(s))tick(TL(s),enemyTurn)}}
+function startVs(){mk("vs");bgm("v");G.pHP=0;G.bt=1;handover()}
+function startChallenge(){mk("ch");G.rule=Math.random()*4|0;bgm("v");draw();clearInterval(timer);tleft=60;timer=setInterval(()=>{tleft--;const e=document.getElementById("tm");if(e)e.textContent="⏱"+tleft;if(tleft<=0){clearInterval(timer);G.over=true;if(G.score>S.best){S.best=G.score;save()}end(`タイムアップ!<br>スコア ${G.score}<br>${G.score>=S.best?"ハイスコア!":""}`)}},1000)}
+function tick(sec,fn){clearInterval(timer);tleft=sec;timer=setInterval(()=>{tleft--;const e=document.getElementById("tm");if(e)e.textContent="⏱"+tleft;if(tleft<=0){clearInterval(timer);if(!G.over&&!lock)fn()}},1000)}
+function handover(){clearInterval(timer);G.sel=[];
+ app.innerHTML=`<div class="ov"><div>プレイヤー${G.p+1}の番</div><div style="font-size:15px">P1 HP ${G.hp[0]} / P2 HP ${G.hp[1]}<br>画面を渡してください</div><button class="g" onclick="draw();tick(30,vsPass)">準備OK</button></div>`}
+function vsPass(){G.p=1-G.p;handover()}

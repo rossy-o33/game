@@ -1,0 +1,5 @@
+/* ===== セーブ ===== */
+const SV="wm_save_v1";let S;
+function load(){try{S=JSON.parse(localStorage.getItem(SV));if(!S||S.v!==1)throw 0}catch(e){S={v:1,clear:[],coins:0,mon:"火",lv:{火:1,水:1,木:1},best:0}}for(const k of "雷光闇")S.lv[k]=S.lv[k]||1}
+function save(){try{localStorage.setItem(SV,JSON.stringify(S))}catch(e){}}
+load();
