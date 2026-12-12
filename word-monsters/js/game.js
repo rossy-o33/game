@@ -12,7 +12,7 @@ function goTitle(){app.classList.remove("defeat");clearInterval(timer);bgm(null)
  <button onclick="startChallenge()">⏱ チャレンジ(60秒)  ハイスコア ${S.best}</button>
  <button onclick="startChallenge(1)">📅 デイリー(同じ初期盤面) ${S.dly&&S.dly.d==new Date().toISOString().slice(0,10)?"本日 "+S.dly.s:"未挑戦"}</button>
  <div class="row"><button onclick="monInfo()">📖 仲間</button><button onclick="settings()">⚙ 設定</button><button onclick="dexScreen()">📚 図鑑</button><button onclick="dictScreen()">🔎 辞書</button></div>
- <button onclick="if(confirm('セーブを消去しますか?')){localStorage.removeItem(SV);load();goTitle()}" style="background:#444;box-shadow:0 4px 0 #222">データ初期化</button><div style="font-size:11px;opacity:.6;text-align:center">辞書: SudachiDict (Apache License 2.0) / v8</div>`}
+ <button onclick="if(confirm('セーブを消去しますか?')){localStorage.removeItem(SV);load();goTitle()}" style="background:#444;box-shadow:0 4px 0 #222">データ初期化</button><div style="font-size:11px;opacity:.6;text-align:center">辞書: SudachiDict (Apache License 2.0) / v9</div>`}
 function stageSel(){const un=Math.min(100,S.clear.length?Math.max(...S.clear)+1:1);
  app.innerHTML=`<div class="row" style="flex:0"><button onclick="goTitle()" style="flex:0 0 90px">戻る</button><div style="align-self:center;text-align:center">ステージ選択 (解放 ${un}/100)</div><button onclick="statsScreen()" style="flex:0 0 60px">📊</button></div>
  <div class="stages">${Array.from({length:100},(_,i)=>{const n=i+1,st=stage(n);return `<button class="${S.clear.includes(n)?"c":n%10==0?"g":""}" ${n>un?"disabled":""} onclick="startStory(${n})">${n%10==0?"👑":""}${n}</button>`}).join("")}</div>`}
