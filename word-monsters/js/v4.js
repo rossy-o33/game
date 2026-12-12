@@ -8,14 +8,31 @@ function spawn(){G.sp=G.sp||[];const r=R();for(let i=0;i<G.N*G.N;i++)if(!G.sp[i]
 const DEXC={"どうぶつ":"いぬ,ねこ,とり,さかな,くま,さる,うま,しか,とら,ぞう,きりん,らいおん,ひよこ,たこ,いか,かに,うさぎ,かえる,かめ,わに,らくだ,いるか,くじら,ふくろう,へび,ひつじ,やぎ,はと,すずめ,からす".split(","),"たべもの":"りんご,みかん,すし,ごはん,ぱん,たまご,おにぎり,ぶどう,すいか,めろん,みそ,さとう,ばなな,いちご,もも,なし,かき,うどん,そば,だんご,もち,ぷりん,おでん,てんぷら,からあげ,ぎょうざ".split(","),"しぜん":"さくら,みず,そら,ほし,かみなり,かぜ,ゆき,つき,うみ,やま,かわ,はな,くも,あめ,にじ,ひかり,ほのお,こおり,もり,いわ,たいよう,ふじさん,たいふう,ほしぞら".split(","),"のりもの":"くるま,でんしゃ,ひこうき,ふね,じてんしゃ,ばす,きしゃ,ばいく,ちかてつ,ろけっと".split(",")};
 function dexAdd(w){S.dex=S.dex||{};if(S.dex[w]){S.dex[w]++;return}S.dex[w]=1;const n=Object.keys(S.dex).length;let t="";if(n%10==0){S.coins+=50;t="図鑑"+n+"語! 🪙+50"}S.dexr=S.dexr||{};for(const c in DEXC)if(!S.dexr[c]&&DEXC[c].every(x=>S.dex[x])){S.dexr[c]=1;S.coins+=200;t="📖「"+c+"」コンプ! 🪙+200"}save();if(t)setTimeout(()=>fl(t,"#ffd86b"),400)}
 function dexScreen(){const all=Object.keys(S.dex||{}),oth=all.filter(x=>!Object.values(DEXC).some(l=>l.includes(x)));app.innerHTML=`<div class="row" style="flex:0"><button onclick="goTitle()" style="flex:0 0 90px">戻る</button><div style="align-self:center">言葉の図鑑 (${all.length}語)</div></div><div style="overflow:auto;flex:1;display:flex;flex-direction:column;gap:8px">`+Object.keys(DEXC).map(c=>{const f=DEXC[c].filter(x=>S.dex&&S.dex[x]);return `<div class="card"><b>${c}</b> ${f.length}/${DEXC[c].length}${S.dexr&&S.dexr[c]?" ✅":""}<br><small>${DEXC[c].map(x=>S.dex&&S.dex[x]?x:"？？").join(" ")}</small></div>`}).join("")+`<div class="card"><b>その他</b> ${oth.length}語<br><small>${oth.slice(-60).join(" ")}</small></div></div>`}
+const VI={dbl:["⚔️","ダブル","この手のダメージ2倍"],sh:["🛡","シールド","次に受けるダメージ半減"],shuf:["🔄","シャッフル","盤面を作り直す"],conv:["🪄","変換","なぞった文字を変換"],time:["⏱","延長","制限時間+15秒"]},VIK=Object.keys(VI);
+function vib(){if(!G||!G.vit)return"";const k=G.vit[G.p],used=G.viu[G.p];return `<button onclick="useVi()" ${used?"disabled":""} style="flex:2${(G.cv&&k=="conv")?";background:#ffb347":""}">${used?"アイテム使用済み":VI[k][0]+" "+VI[k][1]+"("+VI[k][2]+")"}</button>`}
+function useVi(){if(lock||!G||G.over||G.mode!="vs"||G.viu[G.p])return;const k=G.vit[G.p];
+ if(k=="conv"){G.cv=!G.cv;G.sel=[];draw();msg(G.cv?"🪄 変換したい文字をなぞって、指を離してください":"");return}
+ if(k=="shuf"){G.sel=[];G.b=fill(Array(G.N*G.N).fill(null));G.sp=[];spawn()}
+ else if(k=="dbl")G.dbl=true;
+ else if(k=="sh")G.sh[G.p]=true;
+ else if(k=="time")tleft+=15;
+ G.viu[G.p]=true;sfx.ok();draw();fx("#ffd86b",VI[k][0])}
+function gravity(){const N=G.N,b=G.b,sp=G.sp||(G.sp=[]),drop=Array(N*N).fill(0);
+ for(let x=0;x<N;x++){const keep=[];for(let y=N-1;y>=0;y--){const i=y*N+x;if(b[i])keep.push({c:b[i],s:sp[i],y})}
+  let y=N-1;for(const k of keep){const i=y*N+x;b[i]=k.c;sp[i]=k.s||null;drop[i]=y-k.y;y--}
+  const nn=y+1;for(;y>=0;y--){const i=y*N+x;b[i]=null;sp[i]=null;drop[i]=nn}}
+ setTimeout(()=>{if(G)G.fall=null},60);return drop}
 let VSN=2,NSZ=5;
 function chSel(dl){app.innerHTML=`<h1 style="font-size:24px;margin:20px 0">${dl?"デイリー":"チャレンジ"}</h1><button class="s" onclick="startChallenge(${dl},4)">4×4(標準)</button><button class="g" onclick="startChallenge(${dl},5)">5×5(言葉が見つけやすい / ボーナスは5文字から)</button><button onclick="goTitle()" style="background:#444;box-shadow:none">戻る</button><div class="card" style="font-size:13px">5×5は文字が25個。長い言葉のボーナス判定が1文字ぶん厳しくなり、特殊マスは少なめです。ハイスコアは別々に記録されます。</div>`}
-function flickSubmit(){if(!G)return;if(G.over||lock){G.sel=[];return}submit();if(G&&G.sel.length&&!G.over&&!lock){G.sel=[];draw()}}
+function flickSubmit(){if(!G)return;if(G.over||lock){G.sel=[];return}
+ if(G.cv){const c=applyConv();G.sel=[];if(c){G.cv=false;if(G.mode=="vs")G.viu[G.p]=true;else{S.items.conv--;save()}sfx.ok();draw();fx("#c39bd3","🪄")}else{draw();msg("変換できる文字がありません。もう一度なぞってください")}return}
+ submit();if(G&&G.sel.length&&!G.over&&!lock){G.sel=[];draw()}}
 const CV={};["かが","きぎ","くぐ","けげ","こご","さざ","しじ","すず","せぜ","そぞ","ただ","てで","とど","はばぱ","ひびぴ","ふぶぷ","へべぺ","ほぼぽ","つっ","やゃ","ゆゅ","よょ","あぁ","いぃ","うぅ","えぇ","おぉ"].forEach(c=>{for(let i=0;i<c.length;i++)CV[c[i]]=c[(i+1)%c.length]});
 function ib(k,e,fn){const n=(S.items&&S.items[k])||0;return `<button onclick="${fn}" ${n>0?"":"disabled"}>${e}×${n}</button>`}
-function itemBtns(m){return (m=="story"?ib("potion","🧪","potion()")+ib("bomb","💣","useItem('bomb')")+ib("elixir","🧴","useItem('elixir')"):"")+ib("shuf","🔄","useShuf()")+ib("conv","🪄","useConv()")}
+function itemBtns(m){if(m=="vs")return vib();return (m=="story"?ib("potion","🧪","potion()")+ib("bomb","💣","useItem('bomb')")+ib("elixir","🧴","useItem('elixir')"):"")+ib("shuf","🔄","useShuf()")+ib("conv","🪄","useConv()")}
 function useShuf(){if(lock||!G||G.over||!(S.items&&S.items.shuf>0))return;S.items.shuf--;G.sel=[];G.b=fill(Array(G.N*G.N).fill(null));G.sp=[];spawn();save();sfx.ok();draw();fx("#7fd8ff","🔄")}
-function useConv(){if(lock||!G||G.over||!(S.items&&S.items.conv>0))return;if(!G.sel.length)return msg("変換したい文字をなぞってから使います");let c=0;G.sel.forEach(i=>{const n=CV[G.b[i]];if(n){G.b[i]=n;c++}});if(!c)return msg("変換できる文字がありません");S.items.conv--;save();sfx.ok();draw();fx("#c39bd3","🪄")}
+function useConv(){if(lock||!G||G.over||!(S.items&&S.items.conv>0))return;G.cv=!G.cv;G.sel=[];draw();msg(G.cv?"🪄 変換したい文字をなぞって、指を離してください":"")}
+function applyConv(){let c=0;G.sel.forEach(i=>{const n=CV[G.b[i]];if(n){G.b[i]=n;c++}});return c}
 function askQuit(){if(lock||!G)return;const o=document.createElement("div");o.className="ov";o.id="qo";o.innerHTML=`<div>ゲームをやめますか?</div><div class="row" style="width:80%"><button onclick="document.getElementById('qo').remove()">続ける</button><button onclick="goTitle()" style="background:#444;box-shadow:none">やめる</button></div>`;app.appendChild(o)}
 function vsSel(){app.innerHTML=`<h1 style="font-size:24px;margin:20px 0">対戦人数</h1><button class="s" onclick="startVs(2)">👥 2人</button><button class="s" onclick="startVs(3)">👥 3人</button><button class="s" onclick="startVs(4)">👥 4人</button><button onclick="goTitle()" style="background:#444;box-shadow:none">戻る</button><div class="card" style="font-size:13px">順番に端末を回して遊びます。攻撃する相手は、上の枠をタップして選べます(🎯)。最後の1人が勝ちです。</div>`}
 const SHOP=[["potion","🧪回復薬",30],["bomb","💣爆弾",50],["elixir","🧴エリクサー",120],["shuf","🔄シャッフル",40],["conv","🪄変換の杖",40]];

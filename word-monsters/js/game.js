@@ -12,14 +12,14 @@ function goTitle(){app.classList.remove("defeat");clearInterval(timer);bgm(null)
  <button onclick="startChallenge(0)">⏱ チャレンジ ハイスコア ${S.best5||0}</button>
  <button onclick="startChallenge(1)">📅 デイリー(同じ初期盤面) ${S.dly5&&S.dly5.d==new Date().toISOString().slice(0,10)?"本日 "+S.dly5.s:"未挑戦"}</button>
  <div class="row"><button onclick="monInfo()">📖 仲間</button><button onclick="settings()">⚙ 設定</button><button onclick="dexScreen()">📚 図鑑</button><button onclick="dictScreen()">🔎 辞書</button></div>
- <button onclick="if(confirm('セーブを消去しますか?')){localStorage.removeItem(SV);load();goTitle()}" style="background:#444;box-shadow:0 4px 0 #222">データ初期化</button><div style="font-size:11px;opacity:.6;text-align:center">辞書: SudachiDict (Apache License 2.0) / v11</div>`}
+ <button onclick="if(confirm('セーブを消去しますか?')){localStorage.removeItem(SV);load();goTitle()}" style="background:#444;box-shadow:0 4px 0 #222">データ初期化</button><div style="font-size:11px;opacity:.6;text-align:center">辞書: SudachiDict (Apache License 2.0) / v13</div>`}
 function stageSel(){const un=Math.min(100,S.clear.length?Math.max(...S.clear)+1:1);
  app.innerHTML=`<div class="row" style="flex:0"><button onclick="goTitle()" style="flex:0 0 90px">戻る</button><div style="align-self:center;text-align:center">ステージ選択 (解放 ${un}/100)</div><button onclick="statsScreen()" style="flex:0 0 60px">📊</button></div>
  <div class="stages">${Array.from({length:100},(_,i)=>{const n=i+1,st=stage(n);return `<button class="${S.clear.includes(n)?"c":n%10==0?"g":""}" ${n>un?"disabled":""} onclick="startStory(${n})">${n%10==0?"👑":""}${n}</button>`}).join("")}</div>`}
 function mk(mode,n){app.classList.remove("defeat");const N0=NSZ;const b=fill(Array(N0*N0).fill(null));
  G={mode,b,sel:[],used:new Set(),combo:0,turn:0,pow:1,cd:0,coin:0,score:0,pHP:Math.round((100+S.lv[S.mon]*20)*WB().hp),over:false};G.pMax=G.pHP;G.N=N0;G.gg=[0,0];G.sp=[];spawn();
  if(mode=="story"){G.st=stage(n);G.eHP=G.eMax=G.st.hp}
- if(mode=="vs"){G.np=VSN;G.hp=Array(VSN).fill(1000);G.p=0;G.tg=1;G.gg=[0,0,0,0]}
+ if(mode=="vs"){G.np=VSN;G.hp=Array(VSN).fill(1000);G.p=0;G.tg=1;G.gg=[0,0,0,0];G.vit=Array.from({length:VSN},()=>VIK[Math.random()*VIK.length|0]);G.viu=Array(VSN).fill(false);G.sh=Array(VSN).fill(false);G.dbl=false}
  if(mode=="ch"){G.tl=60}}
 function startStory(n){mk("story",n);const s=G.st;G.t0=Date.now();rec(n,"try");if(s.boss)[80,70,60].forEach((f,i)=>setTimeout(()=>beep(f,.4,"sawtooth",.3),i*250));
  app.innerHTML=`<div class="ov" onclick="bt()"><div class="${s.boss?"boss":""}" style="font-size:${s.boss?34:22}px">${s.boss?"⚠️ BOSS ⚠️":"STAGE "+s.n}</div><div class="mon ${s.boss?"boss":""}" style="font-size:${s.boss?84:56}px">${s.name.split(" ").pop()}</div><div style="font-size:16px">${s.area} / 属性:${s.attr}<br>能力:${ABIL[s.ab][0]} + ${MOD[s.md][0]}<br>${s.tip}</div><button>戦う</button></div>`;window.bt=()=>{bgm(s.boss?"b":"n");draw();if(s.md==1)setTimeout(enemyTurn,900);if(TL(s))tick(TL(s),enemyTurn)}}
@@ -28,7 +28,7 @@ function startChallenge(dl,sz){NSZ=sz||5;mk("ch");G.rule=dl?0:Math.random()*4|0;
 function tick(sec,fn){clearInterval(timer);tleft=sec;timer=setInterval(()=>{tleft--;const e=document.getElementById("tm");if(e)e.textContent="⏱"+tleft;if(tleft<=0){clearInterval(timer);if(!G.over&&!lock)fn()}},1000)}
 function alive(){return G.hp.map((x,i)=>x>0?i:-1).filter(i=>i>=0)}
 function nextAlive(p){for(let k=1;k<=G.np;k++){const q=(p+k)%G.np;if(G.hp[q]>0)return q}return p}
-function handover(){clearInterval(timer);G.sel=[];G.tg=nextAlive(G.p);app.innerHTML=`<div class="ov"><div>プレイヤー${G.p+1}の番</div><div style="font-size:15px">${G.hp.map((x,i)=>"P"+(i+1)+" HP "+x).join(" / ")}<br>画面を渡してください</div><button class="g" onclick="draw();tick(40,vsPass)">準備OK</button></div>`}
-function vsPass(){G.p=nextAlive(G.p);handover()}
+function handover(){clearInterval(timer);G.sel=[];G.tg=nextAlive(G.p);app.innerHTML=`<div class="ov"><div>プレイヤー${G.p+1}の番</div><div style="font-size:15px">${G.hp.map((x,i)=>"P"+(i+1)+" HP "+x).join(" / ")}<br>画面を渡してください</div><div style="font-size:15px">${G.viu&&G.viu[G.p]?"アイテム: 使用済み":"アイテム: "+VI[G.vit[G.p]].slice(0,3).join(" ")}</div><button class="g" onclick="draw();tick(30,vsPass)">準備OK</button></div>`}
+function vsPass(){G.dbl=false;G.cv=false;G.p=nextAlive(G.p);handover()}
 function setTg(i){if(!G||G.mode!="vs"||i==G.p||G.hp[i]<=0)return;G.tg=i;draw()}
-function vsHit(d){let o=G.tg;if(o==G.p||G.hp[o]<=0)o=nextAlive(G.p);G.hp[o]=Math.max(0,G.hp[o]-d);lock=false;if(alive().length<=1){G.over=true;clearInterval(timer);return end(`プレイヤー${alive()[0]+1}の勝利!`)}vsPass()}
+function vsHit(d){if(G.dbl){d*=2;G.dbl=false}let o=G.tg;if(o==G.p||G.hp[o]<=0)o=nextAlive(G.p);if(G.sh&&G.sh[o]){d=Math.round(d/2);G.sh[o]=false}G.hp[o]=Math.max(0,G.hp[o]-d);lock=false;if(alive().length<=1){G.over=true;clearInterval(timer);return end(`プレイヤー${alive()[0]+1}の勝利!`)}vsPass()}
