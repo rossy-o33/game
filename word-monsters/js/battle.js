@@ -14,13 +14,13 @@ function submit(){if(lock||G.over)return;for(let k=1;k<G.sel.length;k++)if(!adj(
  G.combo=(L>=3?G.combo+1:1)+ncm*2;G.maxC=Math.max(G.maxC||0,G.combo);G.gg[gi()]=Math.min(100,(G.gg[gi()]||0)+10+(L-2)*8+Math.min(G.combo,10)*2);
  let d=base(L)*cm(G.combo)*Math.pow(2,nx2)*Math.pow(1.3,ngl)*(L==4?1.2:L==5?1.5:L>=6?2:1)*(el?(eN>=3?1.6:1.3):1);
  if(G.mode=="story"){d*=am(el||S.mon,s.attr)*(1+S.lv[S.mon]*.05)*G.pow;if(s.ab==1&&L==2)d*=.5;if(s.ab==5&&L<4)d*=.5;if(s.ab==7&&L<=3)d*=.3;if(s.md==2&&w.includes(s.wk))d*=1.5;if(s.md==3&&w.includes(s.wk))d*=.3;if(s.md==8&&L==G.lastL)d*=.5;if(s.md==9&&L>=6)d*=2;d*=WB().atk*100/(100+s.df*(G.dwn>0?.4:1));G.last5=L>=5;G.lastL=L}
- if(G.mode=="vs"){d*=BAL.vs;if(G.p==1)d*=1.08}
+ if(G.mode=="vs"){d*=BAL.vs;d*=1+.04*G.p}
  d=Math.round(d);G.pow=1;const hv=Math.round((nhp*.1+(L>=6?.1:0))*(G.mode=="vs"?1000:G.pMax));if(hv){if(G.mode=="vs")G.hp[G.p]=Math.min(1000,G.hp[G.p]+hv);else if(G.mode=="story")G.pHP=Math.min(G.pMax,G.pHP+hv)}
  G.sel.forEach(i=>{G.b[i]=null;if(G.sp)G.sp[i]=null});G.sel=[];fill(G.b);spawn();if(L>=4){const fr=[...Array(16).keys()].filter(i=>!G.sp[i]);if(fr.length)G.sp[fr[R()()*fr.length|0]]="glow"}sfx.ok();lock=true;
  if(G.mode=="ch"){if(G.rule==2&&L>=6)d*=3;if(G.rule==3)d*=2;G.score+=d;lock=false;draw();fl(w+" "+d,"#ffd86b");msg("");return}
  draw();fx(ACOL[el||S.mon],el?(SPE[el]+"属性攻撃!"):L>=6?"🌟超会心!":L>=5?"✨会心!":L==4?"⭐ボーナス":G.combo>=3?G.combo+" COMBO!":"");fl(d,ACOL[el||S.mon]);proj(MON[el||S.mon].e);
  setTimeout(()=>{
-  if(G.mode=="vs"){const o=1-G.p;G.hp[o]=Math.max(0,G.hp[o]-d);lock=false;if(G.hp[o]<=0){G.over=true;clearInterval(timer);return end(`プレイヤー${G.p+1}の勝利!`)}G.p=o;handover();return}
+  if(G.mode=="vs"){vsHit(d);return}
   G.eHP=Math.max(0,G.eHP-d);app.classList.add("shake");setTimeout(()=>app.classList.remove("shake"),300);sfx.hit();draw();
   if(G.eHP<=0)return winStage(s);
   setTimeout(enemyTurn,500)},400)}

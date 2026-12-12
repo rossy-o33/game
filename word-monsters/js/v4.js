@@ -8,6 +8,17 @@ function spawn(){G.sp=G.sp||[];const r=R();for(let i=0;i<16;i++)if(!G.sp[i]&&r()
 const DEXC={"どうぶつ":"いぬ,ねこ,とり,さかな,くま,さる,うま,しか,とら,ぞう,きりん,らいおん,ひよこ,たこ,いか,かに,うさぎ,かえる,かめ,わに,らくだ,いるか,くじら,ふくろう,へび,ひつじ,やぎ,はと,すずめ,からす".split(","),"たべもの":"りんご,みかん,すし,ごはん,ぱん,たまご,おにぎり,ぶどう,すいか,めろん,みそ,さとう,ばなな,いちご,もも,なし,かき,うどん,そば,だんご,もち,ぷりん,おでん,てんぷら,からあげ,ぎょうざ".split(","),"しぜん":"さくら,みず,そら,ほし,かみなり,かぜ,ゆき,つき,うみ,やま,かわ,はな,くも,あめ,にじ,ひかり,ほのお,こおり,もり,いわ,たいよう,ふじさん,たいふう,ほしぞら".split(","),"のりもの":"くるま,でんしゃ,ひこうき,ふね,じてんしゃ,ばす,きしゃ,ばいく,ちかてつ,ろけっと".split(",")};
 function dexAdd(w){S.dex=S.dex||{};if(S.dex[w]){S.dex[w]++;return}S.dex[w]=1;const n=Object.keys(S.dex).length;let t="";if(n%10==0){S.coins+=50;t="図鑑"+n+"語! 🪙+50"}S.dexr=S.dexr||{};for(const c in DEXC)if(!S.dexr[c]&&DEXC[c].every(x=>S.dex[x])){S.dexr[c]=1;S.coins+=200;t="📖「"+c+"」コンプ! 🪙+200"}save();if(t)setTimeout(()=>fl(t,"#ffd86b"),400)}
 function dexScreen(){const all=Object.keys(S.dex||{}),oth=all.filter(x=>!Object.values(DEXC).some(l=>l.includes(x)));app.innerHTML=`<div class="row" style="flex:0"><button onclick="goTitle()" style="flex:0 0 90px">戻る</button><div style="align-self:center">言葉の図鑑 (${all.length}語)</div></div><div style="overflow:auto;flex:1;display:flex;flex-direction:column;gap:8px">`+Object.keys(DEXC).map(c=>{const f=DEXC[c].filter(x=>S.dex&&S.dex[x]);return `<div class="card"><b>${c}</b> ${f.length}/${DEXC[c].length}${S.dexr&&S.dexr[c]?" ✅":""}<br><small>${DEXC[c].map(x=>S.dex&&S.dex[x]?x:"？？").join(" ")}</small></div>`}).join("")+`<div class="card"><b>その他</b> ${oth.length}語<br><small>${oth.slice(-60).join(" ")}</small></div></div>`}
+let VSN=2;
+const CV={};["かが","きぎ","くぐ","けげ","こご","さざ","しじ","すず","せぜ","そぞ","ただ","てで","とど","はばぱ","ひびぴ","ふぶぷ","へべぺ","ほぼぽ","つっ","やゃ","ゆゅ","よょ"].forEach(c=>{for(let i=0;i<c.length;i++)CV[c[i]]=c[(i+1)%c.length]});
+function ib(k,e,fn){const n=(S.items&&S.items[k])||0;return `<button onclick="${fn}" ${n>0?"":"disabled"}>${e}×${n}</button>`}
+function itemBtns(m){return (m=="story"?ib("potion","🧪","potion()")+ib("bomb","💣","useItem('bomb')")+ib("elixir","🧴","useItem('elixir')"):"")+ib("shuf","🔄","useShuf()")+ib("conv","🪄","useConv()")}
+function useShuf(){if(lock||!G||G.over||!(S.items&&S.items.shuf>0))return;S.items.shuf--;G.sel=[];G.b=fill(Array(16).fill(null));G.sp=[];spawn();save();sfx.ok();draw();fx("#7fd8ff","🔄")}
+function useConv(){if(lock||!G||G.over||!(S.items&&S.items.conv>0))return;if(!G.sel.length)return msg("変換したい文字をなぞってから使います");let c=0;G.sel.forEach(i=>{const n=CV[G.b[i]];if(n){G.b[i]=n;c++}});if(!c)return msg("変換できる文字がありません");S.items.conv--;save();sfx.ok();draw();fx("#c39bd3","🪄")}
+function askQuit(){if(lock||!G)return;const o=document.createElement("div");o.className="ov";o.id="qo";o.innerHTML=`<div>ゲームをやめますか?</div><div class="row" style="width:80%"><button onclick="document.getElementById('qo').remove()">続ける</button><button onclick="goTitle()" style="background:#444;box-shadow:none">やめる</button></div>`;app.appendChild(o)}
+function vsSel(){app.innerHTML=`<h1 style="font-size:24px;margin:20px 0">対戦人数</h1><button class="s" onclick="startVs(2)">👥 2人</button><button class="s" onclick="startVs(3)">👥 3人</button><button class="s" onclick="startVs(4)">👥 4人</button><button onclick="goTitle()" style="background:#444;box-shadow:none">戻る</button><div class="card" style="font-size:13px">順番に端末を回して遊びます。攻撃する相手は、上の枠をタップして選べます(🎯)。最後の1人が勝ちです。</div>`}
+const SHOP=[["potion","🧪回復薬",30],["bomb","💣爆弾",50],["elixir","🧴エリクサー",120],["shuf","🔄シャッフル",40],["conv","🪄変換の杖",40]];
+function shopScreen(){app.innerHTML=`<div class="row" style="flex:0"><button onclick="monInfo()" style="flex:0 0 90px">戻る</button><div style="align-self:center">ショップ 🪙${S.coins}</div></div>`+SHOP.map(([k,n,p])=>`<div class="card row" style="align-items:center"><div style="flex:2">${n} (所持${(S.items&&S.items[k])||0})</div><button class="g" onclick="buyItem('${k}',${p})" style="flex:1">🪙${p}</button></div>`).join("")+`<div class="card" style="font-size:13px">🔄 盤面を作り直す / 🪄 なぞった文字を変換(か→が、は→ば→ぱ、つ→っ など)</div>`}
+function buyItem(k,p){if(S.coins<p)return fl("コイン不足","#ff6b6b");S.coins-=p;S.items=S.items||{potion:0};S.items[k]=(S.items[k]||0)+1;save();shopScreen()}
 const WB=()=>{const n=Object.keys(S.dex||{}).length;return{n,atk:1+Math.min(.6,Math.floor(n/5)*.01),hp:1+Math.min(.6,Math.floor(n/10)*.01)}};
 const pdef=()=>3+S.lv[S.mon]*2+evo(S.mon)*5;
 function rec(n,k,v){S.st=S.st||{};const r=S.st[n]=S.st[n]||{t:0,c:0,ms:0,w:{}};if(k=="try")r.t++;if(k=="clear")r.c++;if(k=="ms")r.ms+=v}
@@ -28,7 +39,7 @@ function ult(){if(lock||!G||G.over||(G.gg[gi()]||0)<100)return;G.gg[gi()]=0;lock
  if(G.mode=="ch"){G.score+=300;lock=false;draw();fx(ACOL[a],"★必殺! +300");return}
  draw();fx(ACOL[a],"★必殺技!");
  setTimeout(()=>{
-  if(G.mode=="vs"){const o=1-G.p;G.hp[o]=Math.max(0,G.hp[o]-250);lock=false;if(G.hp[o]<=0){G.over=true;clearInterval(timer);return end(`プレイヤー${G.p+1}の勝利!`)}G.p=o;handover();return}
+  if(G.mode=="vs"){vsHit(250);return}
   const s=G.st,d=Math.round(G.eMax*.35*am(a,s.attr)*(1+evo(a)*.15));G.eHP=Math.max(0,G.eHP-d);sfx.hit();draw();fl(d,ACOL[a]);
   if(G.eHP<=0)return winStage(s);
   setTimeout(enemyTurn,500)},700)}
