@@ -16,7 +16,7 @@ function fill0(b){const N=Math.round(Math.sqrt(b.length)),u=(G&&G.used)||null,cs
  let g=0;while(lineCount(b)<(N==5?5:3)&&g++<80)plant(b);
  return b}
 /* 外部辞書(data/dictionary.json があれば追加読込。配列または{words:[]}) */
-fetch("data/dictionary.json?v=10").then(r=>r.json()).then(j=>{(j.words||j).forEach(w=>{if(w.length>1&&!DSET.has(w)){DICT.push(w);DSET.add(w);DC.push([w,CNT(w)])}})}).catch(()=>{});
+fetch("data/dictionary.json?v=11").then(r=>r.json()).then(j=>{(j.words||j).forEach(w=>{if(w.length>1&&!DSET.has(w)){DICT.push(w);DSET.add(w);DC.push([w,CNT(w)])}})}).catch(()=>{});
 /* BGM: 16小節ループ(n=通常 b=ボス v=対戦/チャレンジ) */
 let bgmT=null,bst=0;
 function bgm(k){clearInterval(bgmT);bgmT=null;if(!k)return;bst=0;const sp={n:260,b:170,v:210}[k],rt={n:57,b:50,v:55}[k],mn=k!="n",pg=[0,0,5,5,3,3,7,7,0,0,5,5,3,7,0,0],tn=[0,mn?3:4,7,12],ar=[0,1,2,3,2,1,2,3],fq=x=>440*Math.pow(2,(x-69)/12);

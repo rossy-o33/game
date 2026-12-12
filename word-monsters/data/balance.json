@@ -23,5 +23,8 @@
  ],
  "adv": 1.5,
  "dis": 0.75,
- "vs": 5
+ "vs": 5,
+ "hpMul": 1.3,
+ "atkMul": 1.1,
+ "bonusFrom": 5
 }
