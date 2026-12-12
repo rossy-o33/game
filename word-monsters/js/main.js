@@ -1,5 +1,5 @@
 /* ===== 入力(フリック)・起動 ===== */
-const adj=(a,b)=>Math.max(Math.abs((a>>2)-(b>>2)),Math.abs((a&3)-(b&3)))==1;let dg=null;
+const adj=(a,b)=>{const N=(G&&G.N)||4;return Math.max(Math.abs(((a/N)|0)-((b/N)|0)),Math.abs(a%N-b%N))==1};let dg=null;
 app.addEventListener("pointerdown",e=>{const t=e.target.closest(".t");if(!t||lock||!G||G.over)return;dg={s:+t.dataset.i,m:false,l:+t.dataset.i,x:e.clientX,y:e.clientY}});
 function hit(x,y){const el=document.elementFromPoint(x,y),t=el&&el.closest?el.closest(".t"):null;if(!t)return -1;const r=t.getBoundingClientRect();if(Math.abs(x-(r.left+r.width/2))>r.width*.38||Math.abs(y-(r.top+r.height/2))>r.height*.38)return -1;return +t.dataset.i}
 function flickTo(i){if(i<0||i===dg.l)return;if(!dg.m){dg.m=true;if(!G.sel.includes(dg.s))G.sel.push(dg.s)}const k=G.sel.indexOf(i);if(k<0){if(!adj(G.sel[G.sel.length-1],i))return;G.sel.push(i)}else if(k==G.sel.length-2)G.sel.pop();else return;dg.l=i;sfx.sel();updSel()}
@@ -11,7 +11,7 @@ const draw0=draw;draw=function(){draw0();fitGrid()};
 window.addEventListener("resize",()=>{if(G&&document.getElementById("grid"))fitGrid()});
 function canScroll(el){while(el&&el!==document.body){const s=getComputedStyle(el).overflowY;if((s=="auto"||s=="scroll")&&el.scrollHeight>el.clientHeight)return true;el=el.parentElement}return false}
 document.addEventListener("touchmove",e=>{if(!canScroll(e.target))e.preventDefault()},{passive:false});
-function loadJSON(u,f){try{fetch(u+"?v=9").then(r=>r.json()).then(f).catch(()=>{})}catch(e){}}
+function loadJSON(u,f){try{fetch(u+"?v=10").then(r=>r.json()).then(f).catch(()=>{})}catch(e){}}
 loadJSON("data/balance.json",j=>{Object.assign(BAL,j)});
 loadJSON("data/monsters.json",j=>{for(const k in j)MON[k]=Object.assign(MON[k]||{},j[k])});
 loadJSON("data/stages.json",j=>{const sw=(a,b)=>{if(b){a.length=0;a.push(...b)}};sw(AREAS,j.areas);sw(ABIL,j.abilities);sw(MOD,j.modifiers);sw(BOSSN,j.bosses)});

@@ -4,19 +4,19 @@ const DC=DICT.map(w=>[w,CNT(w)]);
 function canMake(b){const m=CNT(b.filter(x=>x));return DC.some(([w,c])=>Object.keys(c).every(k=>(m[k]||0)>=c[k]))}
 const DIRS=[[0,1],[1,0],[1,1],[1,-1],[0,-1],[-1,0],[-1,-1],[-1,1]];
 const CORE=DICT.slice(0,CORE_N).filter(w=>w.length>=2&&w.length<=4),CSET=new Set(CORE);
-function canLine(b){const u=(G&&G.used)||null;for(let y=0;y<4;y++)for(let x=0;x<4;x++)for(const[dy,dx]of DIRS){let s="";for(let k=0;k<4;k++){const yy=y+dy*k,xx=x+dx*k;if(yy<0||yy>3||xx<0||xx>3)break;s+=b[yy*4+xx];if(k>=1&&CSET.has(s)&&!(u&&u.has(s)))return true}}return false}
-function plant(b){const u=(G&&G.used)||null,cs=CORE.filter(w=>!(u&&u.has(w))),w=cs[Math.random()*cs.length|0],L=w.length;for(let t=0;t<40;t++){const d=DIRS[Math.random()*8|0],y=Math.random()*4|0,x=Math.random()*4|0,ey=y+d[0]*(L-1),ex=x+d[1]*(L-1);if(ey<0||ey>3||ex<0||ex>3)continue;[...w].forEach((c,k)=>b[(y+d[0]*k)*4+x+d[1]*k]=c);return}}
+function canLine(b){const N=Math.round(Math.sqrt(b.length)),u=(G&&G.used)||null;for(let y=0;y<N;y++)for(let x=0;x<N;x++)for(const[dy,dx]of DIRS){let s="";for(let k=0;k<4;k++){const yy=y+dy*k,xx=x+dx*k;if(yy<0||yy>=N||xx<0||xx>=N)break;s+=b[yy*N+xx];if(k>=1&&CSET.has(s)&&!(u&&u.has(s)))return true}}return false}
+function plant(b){const N=Math.round(Math.sqrt(b.length)),u=(G&&G.used)||null,cs=CORE.filter(w=>!(u&&u.has(w))),w=cs[Math.random()*cs.length|0],L=w.length;for(let t=0;t<40;t++){const d=DIRS[Math.random()*8|0],y=Math.random()*N|0,x=Math.random()*N|0,ey=y+d[0]*(L-1),ex=x+d[1]*(L-1);if(ey<0||ey>=N||ex<0||ex>=N)continue;[...w].forEach((c,k)=>b[(y+d[0]*k)*N+x+d[1]*k]=c);return}}
 function fill(b){if(G&&G.rng){const o=Math.random;Math.random=G.rng;try{return fill0(b)}finally{Math.random=o}}return fill0(b)}
-function lineCount(b){const u=(G&&G.used)||null;let n=0;for(let y=0;y<4;y++)for(let x=0;x<4;x++)for(const[dy,dx]of DIRS){let s="";for(let k=0;k<4;k++){const yy=y+dy*k,xx=x+dx*k;if(yy<0||yy>3||xx<0||xx>3)break;s+=b[yy*4+xx]||"";if(k>=1&&CSET.has(s)&&!(u&&u.has(s)))n++}}return n}
+function lineCount(b){const N=Math.round(Math.sqrt(b.length)),u=(G&&G.used)||null;let n=0;for(let y=0;y<N;y++)for(let x=0;x<N;x++)for(const[dy,dx]of DIRS){let s="";for(let k=0;k<4;k++){const yy=y+dy*k,xx=x+dx*k;if(yy<0||yy>=N||xx<0||xx>=N)break;s+=b[yy*N+xx]||"";if(k>=1&&CSET.has(s)&&!(u&&u.has(s)))n++}}return n}
 const CLET=CORE.join("");
-function fill0(b){const u=(G&&G.used)||null,cs=CORE.filter(w=>w.length>=3&&!(u&&u.has(w))),all=CORE.filter(w=>!(u&&u.has(w)));
+function fill0(b){const N=Math.round(Math.sqrt(b.length)),u=(G&&G.used)||null,cs=CORE.filter(w=>w.length>=3&&!(u&&u.has(w))),all=CORE.filter(w=>!(u&&u.has(w)));
  const emp=()=>b.filter(x=>!x).length;let t=0,placed=0;const goal=Math.max(2,Math.ceil(emp()/3));
- while(emp()>0&&placed<goal&&t++<80){const pool=(Math.random()<.7&&cs.length)?cs:all,w=pool[Math.random()*pool.length|0],L=w.length,d=DIRS[Math.random()*8|0],y=Math.random()*4|0,x=Math.random()*4|0,ey=y+d[0]*(L-1),ex=x+d[1]*(L-1);if(ey<0||ey>3||ex<0||ex>3)continue;let ok=false,fit=true;for(let k=0;k<L;k++){const c=b[(y+d[0]*k)*4+x+d[1]*k];if(!c)ok=true;else if(c!==w[k]){fit=false;break}}if(!fit||!ok)continue;for(let k=0;k<L;k++)b[(y+d[0]*k)*4+x+d[1]*k]=w[k];placed++}
- for(let i=0;i<16;i++)if(!b[i])b[i]=Math.random()<.5?WPOOL[Math.random()*WPOOL.length|0]:CLET[Math.random()*CLET.length|0];
- let g=0;while(lineCount(b)<3&&g++<60)plant(b);
+ while(emp()>0&&placed<goal&&t++<120){const pool=(Math.random()<.7&&cs.length)?cs:all,w=pool[Math.random()*pool.length|0],L=w.length,d=DIRS[Math.random()*8|0],y=Math.random()*N|0,x=Math.random()*N|0,ey=y+d[0]*(L-1),ex=x+d[1]*(L-1);if(ey<0||ey>=N||ex<0||ex>=N)continue;let ok=false,fit=true;for(let k=0;k<L;k++){const c=b[(y+d[0]*k)*N+x+d[1]*k];if(!c)ok=true;else if(c!==w[k]){fit=false;break}}if(!fit||!ok)continue;for(let k=0;k<L;k++)b[(y+d[0]*k)*N+x+d[1]*k]=w[k];placed++}
+ for(let i=0;i<b.length;i++)if(!b[i])b[i]=Math.random()<.5?WPOOL[Math.random()*WPOOL.length|0]:CLET[Math.random()*CLET.length|0];
+ let g=0;while(lineCount(b)<(N==5?5:3)&&g++<80)plant(b);
  return b}
 /* 外部辞書(data/dictionary.json があれば追加読込。配列または{words:[]}) */
-fetch("data/dictionary.json?v=9").then(r=>r.json()).then(j=>{(j.words||j).forEach(w=>{if(w.length>1&&!DSET.has(w)){DICT.push(w);DSET.add(w);DC.push([w,CNT(w)])}})}).catch(()=>{});
+fetch("data/dictionary.json?v=10").then(r=>r.json()).then(j=>{(j.words||j).forEach(w=>{if(w.length>1&&!DSET.has(w)){DICT.push(w);DSET.add(w);DC.push([w,CNT(w)])}})}).catch(()=>{});
 /* BGM: 16小節ループ(n=通常 b=ボス v=対戦/チャレンジ) */
 let bgmT=null,bst=0;
 function bgm(k){clearInterval(bgmT);bgmT=null;if(!k)return;bst=0;const sp={n:260,b:170,v:210}[k],rt={n:57,b:50,v:55}[k],mn=k!="n",pg=[0,0,5,5,3,3,7,7,0,0,5,5,3,7,0,0],tn=[0,mn?3:4,7,12],ar=[0,1,2,3,2,1,2,3],fq=x=>440*Math.pow(2,(x-69)/12);
