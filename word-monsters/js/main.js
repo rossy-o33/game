@@ -16,9 +16,9 @@ window.addEventListener("resize",()=>{if(G&&document.getElementById("grid"))fitG
 if(window.visualViewport)visualViewport.addEventListener("resize",()=>{if(G&&document.getElementById("grid"))fitGrid()});
 function canScroll(el){while(el&&el!==document.body){const s=getComputedStyle(el).overflowY;if((s=="auto"||s=="scroll")&&el.scrollHeight>el.clientHeight)return true;el=el.parentElement}return false}
 document.addEventListener("touchmove",e=>{if(!canScroll(e.target))e.preventDefault()},{passive:false});
-function loadJSON(u,f){try{fetch(u+"?v=15").then(r=>r.json()).then(f).catch(()=>{})}catch(e){}}
+function loadJSON(u,f){try{fetch(u+"?v=16").then(r=>r.json()).then(f).catch(()=>{})}catch(e){}}
 loadJSON("data/balance.json",j=>{Object.assign(BAL,j)});
 loadJSON("data/monsters.json",j=>{for(const k in j)MON[k]=Object.assign(MON[k]||{},j[k])});
 loadJSON("data/stages.json",j=>{const sw=(a,b)=>{if(b){a.length=0;a.push(...b)}};sw(AREAS,j.areas);sw(ABIL,j.abilities);sw(MOD,j.modifiers);sw(BOSSN,j.bosses)});
-loadJSON("data/dictionary-goi.json",j=>{(j.words||j).forEach(w=>{if(w.length>1&&!DSET.has(w)){DICT.push(w);DSET.add(w);DC.push([w,CNT(w)])}})});
+loadJSON("data/dictionary-goi.json",j=>{(j.words||j).forEach(w=>{if(w.length>1&&!DSET.has(w)){DICT.push(w);DSET.add(w);if(!BANR.test(w))DC.push([w,CNT(w)])}})});
 goTitle();
