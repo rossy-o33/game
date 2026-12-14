@@ -44,7 +44,7 @@ const WB=()=>{const n=Object.keys(S.dex||{}).length;return{n,atk:1+Math.min(.6,M
 const pdef=()=>3+S.lv[S.mon]*2+evo(S.mon)*5;
 function rec(n,k,v){S.st=S.st||{};const r=S.st[n]=S.st[n]||{t:0,c:0,ms:0,w:{}};if(k=="try")r.t++;if(k=="clear")r.c++;if(k=="ms")r.ms+=v}
 function recW(w){if(!G||G.mode!="story")return;S.st=S.st||{};const r=S.st[G.st.n]=S.st[G.st.n]||{t:0,c:0,ms:0,w:{}};r.w[w]=(r.w[w]||0)+1}
-function finishRec(win){if(!G||!G.st)return;rec(G.st.n,"ms",Date.now()-(G.t0||Date.now()));if(win)rec(G.st.n,"clear");save()}
+function finishRec(win){if(!G||!G.st)return;S.fl=S.fl||{};if(win)delete S.fl[G.st.n];else S.fl[G.st.n]=(S.fl[G.st.n]||0)+1;rec(G.st.n,"ms",Date.now()-(G.t0||Date.now()));if(win)rec(G.st.n,"clear");save()}
 function condOk(s){return s.cc==0||(s.cc==1&&(G.c4||0)>=s.ck)||(s.cc==2&&(G.words||0)<=s.lim)||(s.cc==3&&(G.maxC||0)>=3)||(s.cc==4&&G.pHP>=G.pMax*.5)}
 function winStage(s){G.over=true;clearInterval(timer);lock=false;const ok=condOk(s);finishRec(ok);
  if(!ok){sfx.ng();S.coins+=Math.floor(s.reward/3);save();return end(`撃破したが条件未達成<br><small>条件: ${s.cond}</small>`,s.n,2)}
