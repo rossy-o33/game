@@ -34,8 +34,8 @@ const skill0=skill;skill=function(){if(!lock&&G&&G.cd<=0&&S.mon=="光")G.hint=nu
 const GP={rare:.06,pity:30,c1:100,c10:900};
 function gachaRoll(){S.gp=(S.gp||0)+1;S.items=S.items||{};S.ch=S.ch||{};
  if(S.gp>=GP.pity||Math.random()<GP.rare){S.gp=0;const all=Object.keys(CH).filter(k=>CH[k].r),un=all.filter(k=>!S.ch[k]),pool=un.length?un:all,k=pool[Math.random()*pool.length|0];
-  if(S.ch[k]){S.coins+=300;return{rare:1,t:CH[k].e+CH[k].n+" ダブり→🪙300"}}S.ch[k]=1;return{rare:1,t:CH[k].e+CH[k].n+" NEW!"}}
- const q=Math.random(),k=q<.35?"shuf":q<.65?"conv":"hint";S.items[k]=(S.items[k]||0)+1;return{rare:0,t:{shuf:"🔄 シャッフル",conv:"🪄 変換の杖",hint:"🧭 羅針盤"}[k]}}
+  if(S.ch[k]){S.coins+=300;return{rare:1,e:CH[k].e,n:CH[k].n,tag:"ダブり→🪙300",t:CH[k].e+CH[k].n+" ダブり→🪙300"}}S.ch[k]=1;return{rare:1,e:CH[k].e,n:CH[k].n,tag:"NEW!",t:CH[k].e+CH[k].n+" NEW!"}}
+ const q=Math.random(),k=q<.35?"shuf":q<.65?"conv":"hint";S.items[k]=(S.items[k]||0)+1;const nm={shuf:["🔄","シャッフル"],conv:["🪄","変換の杖"],hint:["🧭","羅針盤"]}[k];return{rare:0,e:nm[0],n:nm[1],tag:"",t:nm[0]+" "+nm[1]}}
 function gachaPull(n){const c=n==10?GP.c10:GP.c1;if(S.coins<c){fl("コイン不足","#ff6b6b");return}S.coins-=c;const r=[];for(let i=0;i<n;i++)r.push(gachaRoll());save();sfx.win();gachaScreen(r)}
 function gachaScreen(res){const rares=Object.keys(CH).filter(k=>CH[k].r),left=GP.pity-(S.gp||0);
  app.innerHTML=`<div class="row" style="flex:0"><button onclick="pouchScreen()" style="flex:0 0 90px">戻る</button><div style="align-self:center">🎰 ガチャ 🪙${S.coins}</div></div>
