@@ -24,6 +24,8 @@
  "adv": 1.5,
  "dis": 0.75,
  "vs": 5,
+ "vsCap": 400,
+ "vsCap1": 250,
  "hpMul": 1.35,
  "bossHp": 1.7,
  "bossAtk": 1.1,

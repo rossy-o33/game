@@ -16,7 +16,7 @@ function charmLine(){const k=curCh();return k?"<br>持ち物:"+CH[k].e+CH[k].n:"
 function placeSp(k,n){const fr=[...Array(G.N*G.N).keys()].filter(i=>!G.sp[i]);for(let j=0;j<n&&fr.length;j++){const q=Math.random()*fr.length|0;G.sp[fr[q]]=k;fr.splice(q,1)}}
 function applyStart(){if(!G||G.mode!="story")return;G.sp=G.sp||[];placeSp("hp",3);const c=curCh();
  if(c=="heal")placeSp("hp",2);if(c=="elem")placeSp(S.mon,2);if(c=="star")placeSp("glow",3);if(c=="chain")placeSp("cm",3)}
-const mk0=mk;mk=function(mode,n){CHM=(mode=="story")?curCh():null;mk0(mode,n);applyStart()};
+const mk0=mk;mk=function(mode,n){CHM=(mode=="story")?curCh():null;VSB=(mode=="vs");mk0(mode,n);applyStart()};
 
 /* ---- 🧭 羅針盤: 5文字以上の言葉の「最初のマス」を光らせる ---- */
 function findLongStart(){const N=G.N,b=G.b,u=G.used,cand=new Set();
