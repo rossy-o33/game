@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #f2f2f7;
+  --surface: #ffffff;
+  --text: #1c1c1e;
+  --dim: #6b7280;
+  --border: #e5e7eb;
+  --accent: #0f766e;
+  --on-accent: #ffffff;
+  --radius: 12px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f0f0f;
+    --surface: #1a1a1a;
+    --text: #f0f0f0;
+    --dim: #9ca3af;
+    --border: #2d2d2d;
+    --accent: #2dd4bf;
+    --on-accent: #042f2e;
+  }
+}
+
+/* Phone tap targets: at least 32px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+}
+
+/* 自作ロケット惑星制覇ゲーム */
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", system-ui, sans-serif;
+  overscroll-behavior: none;
+  background: #101a33;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Countdown numbers pop in, then settle — launch tension without motion
+   sickness. Honours reduced-motion. */
+@keyframes countdown-pop {
+  0% { transform: translateX(-50%) scale(1.55); }
+  55% { transform: translateX(-50%) scale(0.94); }
+  100% { transform: translateX(-50%) scale(1); }
+}
+.countdown-pop {
+  animation: countdown-pop 0.42s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .countdown-pop { animation: none; }
+}
+
+/* Pilot cat lines pop in gently; completion toasts slide into their
+   dedicated slot under the stats (never over them). */
+@keyframes pilot-pop {
+  0% { transform: translateY(4px) scale(0.97); opacity: 0.4; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+.pilot-pop {
+  animation: pilot-pop 0.32s ease-out;
+}
+@keyframes toast-in {
+  0% { transform: translateY(-4px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+.toast-in {
+  animation: toast-in 0.22s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pilot-pop, .toast-in { animation: none; }
+}
+
+/* Conquest stamp slams in on a stage clear. */
+@keyframes stamp-in {
+  0% { transform: rotate(-10deg) scale(2.1); opacity: 0; }
+  55% { transform: rotate(-10deg) scale(0.92); opacity: 1; }
+  100% { transform: rotate(-10deg) scale(1); opacity: 1; }
+}
+.stamp-in {
+  animation: stamp-in 0.45s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp-in { animation: none; }
+}
