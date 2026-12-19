@@ -1,0 +1,3 @@
+/* ===== 音 ===== */
+let AC;function beep(f,d=.12,t="sine",v=.15,b){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state=="suspended")AC.resume();const o=AC.createOscillator(),g=AC.createGain();o.type=t;o.frequency.value=f;g.gain.value=Math.max(.002,v*(b?(S.vb??.5):(S.vs??1)));g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+const sfx={sel:()=>beep(660,.06),ok:()=>{beep(523);setTimeout(()=>beep(784),90)},hit:()=>beep(120,.2,"sawtooth",.2),ng:()=>beep(160,.15,"square",.1),win:()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.2),i*120))};
