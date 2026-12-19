@@ -1,3 +1,0 @@
-/* ===== 経験値・宝箱・アイテム・ドラッグ ===== */
-function addXp(n){S.xp=S.xp||{火:0,水:0,木:0};S.xp[S.mon]=(S.xp[S.mon]||0)+n;let u="";while(S.lv[S.mon]<30&&S.xp[S.mon]>=S.lv[S.mon]*40){S.xp[S.mon]-=S.lv[S.mon]*40;S.lv[S.mon]++;u+="<br>🎉 Lv"+S.lv[S.mon]+"に上がった!"+(S.lv[S.mon]==10||S.lv[S.mon]==20?"<br>🌟"+MON[S.mon].n+"が進化した!":"")}return u}
-function chest(s){if(!s.boss&&Math.random()>.35)return"";S.items=S.items||{};const r=Math.random();let t,u="";if(r<.5){const c=30+s.n*2;S.coins+=c;t="🪙"+c}else{const x=25+s.n*2;u=addXp(x);t="✨EXP+"+x}let ex="";if(Math.random()<.5){const k=Math.random()<.5?"shuf":"conv";S.items[k]=(S.items[k]||0)+1;ex=k=="shuf"?" 🔄シャッフル":" 🪄変換の杖"}return "<br>🎁宝箱を開けた! "+t+ex+u}
