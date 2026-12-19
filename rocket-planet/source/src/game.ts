@@ -187,6 +187,15 @@ export const PARTS: PartDef[] = [
 
 export const PART_BY_ID = new Map(PARTS.map((p) => [p.id, p]));
 
+/** Parts-shelf order: most-used first (engine and fuel tank at the left
+ *  end), fixed so the shelf never reshuffles under the player's finger. */
+export const PALETTE_PARTS: PartDef[] = [
+  "engine", "tank", "wing", "booster", "fan", "bolt", "nose",
+  "propeller", "balloon", "body", "cat", "gyro", "spring", "duck",
+  "dynamite", "firework", "magnet", "fridge", "melon", "wheel",
+  "parachute",
+].map((id) => PART_BY_ID.get(id)!);
+
 export function designCost(design: PlacedPart[]): number {
   return design.reduce((sum, p) => sum + (PART_BY_ID.get(p.partId)?.cost ?? 0), 0);
 }
@@ -2996,11 +3005,14 @@ export function drawFlight(ctx: CanvasRenderingContext2D, s: FlightState) {
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(-b.angle);
-    // flame: layered, flickering, with a glow that lights the exhaust
+    // flame: layered, flickering, with a glow that lights the exhaust.
+    // (fx, fy) is the exhaust direction in canvas space — opposite the
+    // thrust: dir 0 (thrust up) flames downward (+y on canvas), dir 1
+    // (thrust right) flames left, and so on.
     if (b.thrusting && b.def.id !== "fan" && b.def.id !== "propeller") {
       const theta = -(b.dir * Math.PI) / 2;
       const fx = Math.sin(theta);
-      const fy = -Math.cos(theta);
+      const fy = Math.cos(theta);
       const runaway = s.t < b.faultUntil && b.faultKind === "runaway";
       const power = (b.def.id === "booster" ? 1.35 : b.def.id === "firework" ? 1.1 : 1) * (runaway ? 1.55 : 1);
       const flicker = (0.85 + Math.random() * 0.6) * power;
@@ -3041,7 +3053,16 @@ export function drawFlight(ctx: CanvasRenderingContext2D, s: FlightState) {
     ctx.font = `${size * 0.6}px system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(b.def.emoji, 0, size * 0.03);
+    // Directional parts show their icon turned to face the thrust
+    // direction (dir 0 up, then clockwise), matching the builder.
+    if (b.def.directional && b.dir !== 0) {
+      ctx.save();
+      ctx.rotate((b.dir * Math.PI) / 2);
+      ctx.fillText(b.def.emoji, 0, size * 0.03);
+      ctx.restore();
+    } else {
+      ctx.fillText(b.def.emoji, 0, size * 0.03);
+    }
     // direction arrow for thrust parts
     if (b.def.directional) {
       const theta = -(b.dir * Math.PI) / 2;

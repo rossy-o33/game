@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { OneScreen } from "./OneScreen";
 import { api, resetAllData, type ApiResponse } from "./api";
 import {
-ALL_STAGES, COLS, EXTRA_STAGES, MISSION, PARTS, PART_BY_ID, PRESETS, ROWS, STAGES,
+ALL_STAGES, COLS, EXTRA_STAGES, MISSION, PALETTE_PARTS, PARTS, PART_BY_ID, PRESETS, ROWS, STAGES,
 countdownLabel, createFlight, designBalance, designCost, designMass, designThrust,
 drawFlight, finishFlight, flightScore, flightTitle, missionChecks, radarState, randomDesign, stageById,
 presetDesign, stageIndex, stepFlight,
@@ -84,7 +84,11 @@ function MiniDesign({ design }: { design: PlacedPart[] }) {
             style={{ background: d ? d.color : "rgba(255,255,255,0.07)" }}
             title={d ? `${d.name}${d.directional ? `（${DIR_NAMES[p!.dir]}）` : ""}` : undefined}
           >
-            {d ? d.emoji : ""}
+            {d ? (
+              <span style={d.directional && p!.dir !== 0
+                ? { display: "inline-block", transform: `rotate(${p!.dir * 90}deg)` }
+                : undefined}>{d.emoji}</span>
+            ) : ""}
           </div>
         );
       })}
@@ -976,7 +980,9 @@ export function App() {
                         lineHeight: 1,
                       }}
                     >
-                      <span>{d.emoji}</span>
+                      <span style={d.directional && p.dir !== 0
+                        ? { display: "inline-block", transform: `rotate(${p.dir * 90}deg)` }
+                        : undefined}>{d.emoji}</span>
                       {d.directional && (
                         <span
                           className="absolute flex items-center justify-center rounded-full bg-[#23202b] font-extrabold text-white"
@@ -1045,9 +1051,9 @@ export function App() {
             </span>
           </div>
 
-          {/* Parts palette */}
+          {/* Parts palette — most-used first, engine/tank at the left end */}
           <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-[1px] pt-[1px]" aria-label="パーツ棚">
-            {PARTS.map((p) => {
+            {PALETTE_PARTS.map((p) => {
               const active = tool === "place" && selectedPart === p.id;
               return (
                 <button
