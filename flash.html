@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>フラッシュ暗算アプリ HTML版</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root{
+    --bg:#0d1526; --bg2:#131f38; --panel:#1a2947; --panel2:#22335a;
+    --ink:#f4f7ff; --muted:#a9b8d8; --faint:#7c8db3;
+    --yellow:#ffd93b; --yellow-ink:#241a00;
+    --teal:#2dd4bf; --coral:#fb7185; --line:#2c3f68;
+    --radius:18px;
+  }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:
+      radial-gradient(900px 500px at 85% -10%, rgba(45,212,191,.14), transparent 60%),
+      radial-gradient(800px 480px at -10% 0%, rgba(255,217,59,.10), transparent 55%),
+      var(--bg);
+    color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic","Noto Sans JP",sans-serif;
+    min-height:100dvh;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  .wrap{ max-width:600px; margin:0 auto; padding:20px 16px 32px; }
+  button{ font:inherit; cursor:pointer; min-height:44px; border:none; border-radius:14px; }
+  button:focus-visible{ outline:3px solid var(--teal); outline-offset:2px; }
+  .hidden{ display:none !important; }
+
+  /* ---------- headings ---------- */
+  .app-title{ font-size:15px; letter-spacing:.14em; color:var(--faint); margin:2px 0 6px; font-weight:700; }
+  h1{ font-size:30px; line-height:1.25; margin:0 0 8px; font-weight:800; }
+  h1 .accent{ color:var(--yellow); }
+  .lead{ color:var(--muted); font-size:15px; line-height:1.65; margin:0 0 20px; }
+  .step-label{ display:inline-block; font-size:12px; font-weight:800; letter-spacing:.12em;
+    color:var(--yellow-ink); background:var(--yellow); border-radius:999px; padding:3px 12px; margin-bottom:10px; }
+
+  /* ---------- digit select ---------- */
+  .digit-grid{ display:grid; gap:12px; }
+  .digit-card{
+    display:flex; align-items:center; gap:18px; text-align:left; width:100%;
+    background:var(--panel); color:var(--ink); border:1px solid var(--line);
+    border-radius:var(--radius); padding:18px 20px; min-height:92px;
+  }
+  .digit-card:active{ background:var(--panel2); }
+  .digit-sample{ font-size:52px; font-weight:800; color:var(--yellow); line-height:1;
+    font-variant-numeric:tabular-nums; min-width:118px; text-align:center; }
+  .digit-meta b{ display:block; font-size:21px; margin-bottom:4px; }
+  .digit-meta span{ color:var(--muted); font-size:13.5px; line-height:1.5; display:block; }
+  .digit-arrow{ margin-left:auto; color:var(--faint); font-size:22px; }
+
+  /* ---------- level select ---------- */
+  .back-btn{ background:transparent; color:var(--teal); font-weight:700; font-size:15px;
+    padding:8px 4px; min-height:44px; }
+  .level-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .level-card{
+    text-align:left; background:var(--panel); color:var(--ink); border:1px solid var(--line);
+    border-radius:16px; padding:14px 14px 12px; min-height:104px;
+  }
+  .level-card:active{ background:var(--panel2); }
+  .level-card .lv-name{ font-size:22px; font-weight:800; margin-bottom:5px; }
+  .level-card.dan .lv-name{ color:var(--yellow); }
+  .level-card .lv-spec{ color:var(--muted); font-size:12.5px; line-height:1.55; font-variant-numeric:tabular-nums; }
+  .level-card .lv-record{ margin-top:7px; font-size:12px; color:var(--faint); font-variant-numeric:tabular-nums; }
+  .level-card .lv-record b{ color:var(--teal); }
+
+  /* ---------- panels / stats / settings ---------- */
+  .panel{ background:var(--bg2); border:1px solid var(--line); border-radius:var(--radius);
+    padding:16px 18px; margin-top:22px; }
+  .panel h2{ font-size:14px; margin:0 0 12px; letter-spacing:.08em; color:var(--muted); }
+  .stats-row{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; text-align:center; }
+  .stat b{ display:block; font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .stat span{ font-size:11.5px; color:var(--faint); }
+  .setting-row{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0; }
+  .setting-row + .setting-row{ border-top:1px solid var(--line); }
+  .setting-row .s-label{ font-size:15px; font-weight:700; }
+  .setting-row .s-sub{ font-size:12px; color:var(--faint); margin-top:2px; }
+  .seg{ display:flex; background:var(--bg); border:1px solid var(--line); border-radius:999px; padding:3px; flex:none; }
+  .seg button{ background:transparent; color:var(--muted); font-weight:700; font-size:14px;
+    border-radius:999px; padding:6px 16px; min-height:40px; }
+  .seg button.on{ background:var(--yellow); color:var(--yellow-ink); }
+  .note{ color:var(--faint); font-size:12.5px; line-height:1.7; margin:18px 2px 0; }
+  .reset-zone{ margin-top:18px; text-align:center; }
+  .reset-btn{ background:transparent; color:var(--coral); font-size:14px; font-weight:700; padding:8px 16px; }
+  .reset-confirm{ display:flex; gap:10px; justify-content:center; align-items:center; flex-wrap:wrap;
+    color:var(--muted); font-size:14px; }
+  .reset-confirm button{ padding:8px 20px; font-weight:800; }
+  .btn-danger{ background:var(--coral); color:#2b0a12; }
+  .btn-ghost{ background:var(--panel); color:var(--ink); border:1px solid var(--line); }
+
+  /* ---------- ready / stage ---------- */
+  .stage{ display:flex; flex-direction:column; min-height:calc(100dvh - 52px); }
+  .ready-card{ background:var(--panel); border:1px solid var(--line); border-radius:22px;
+    padding:28px 22px; text-align:center; margin-top:8px; }
+  .ready-title{ font-size:40px; font-weight:800; margin:0 0 6px; }
+  .ready-title .accent{ color:var(--yellow); }
+  .ready-spec{ color:var(--muted); font-size:16px; line-height:1.8; font-variant-numeric:tabular-nums; }
+  .ready-record{ color:var(--faint); font-size:13.5px; margin-top:10px; font-variant-numeric:tabular-nums; }
+  .ready-record b{ color:var(--teal); }
+  .btn-start{ width:100%; background:var(--yellow); color:var(--yellow-ink);
+    font-size:24px; font-weight:800; border-radius:18px; padding:18px; margin-top:18px; min-height:68px; }
+  .btn-start:active{ filter:brightness(.94); }
+  .nav-row{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .nav-row button{ background:var(--panel); color:var(--ink); border:1px solid var(--line);
+    font-weight:700; font-size:15px; padding:13px 8px; }
+
+  .stage-top{ display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; }
+  .stage-label{ color:var(--muted); font-weight:700; font-size:15px; font-variant-numeric:tabular-nums; }
+  .stop-btn{ background:rgba(251,113,133,.14); color:var(--coral); border:1px solid rgba(251,113,133,.55);
+    font-weight:800; font-size:16px; padding:10px 22px; border-radius:999px; min-height:48px; flex:none; }
+  .stop-btn:active{ background:rgba(251,113,133,.3); }
+
+  .big-stage{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:16px 0; min-height:300px; }
+  .countdown-num{ font-size:min(38vw,190px); font-weight:800; line-height:1; color:var(--teal);
+    font-variant-numeric:tabular-nums; }
+  .countdown-word{ color:var(--muted); font-size:17px; font-weight:700; margin-top:14px; letter-spacing:.1em; }
+  .flash-num{ font-size:min(42vw,220px); font-weight:800; line-height:1.05; color:var(--yellow);
+    font-variant-numeric:tabular-nums; letter-spacing:.01em; }
+  .flash-num.blank{ visibility:hidden; }
+  .progress-dots{ display:flex; gap:7px; justify-content:center; flex-wrap:wrap; margin-top:26px; max-width:100%; }
+  .progress-dots i{ width:11px; height:11px; border-radius:50%; background:var(--panel2);
+    border:1px solid var(--line); display:block; }
+  .progress-dots i.done{ background:var(--yellow); border-color:var(--yellow); }
+  .progress-text{ color:var(--faint); font-size:14px; margin-top:12px; font-variant-numeric:tabular-nums; }
+
+  /* ---------- answer ---------- */
+  .answer-prompt{ font-size:19px; font-weight:800; text-align:center; margin:6px 0 4px; }
+  .timer-wrap{ height:10px; background:var(--panel); border-radius:999px; overflow:hidden; margin:14px 0 6px; }
+  .timer-bar{ height:100%; width:100%; background:var(--teal); border-radius:999px; }
+  .timer-bar.low{ background:var(--coral); }
+  .timer-text{ text-align:center; color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums; min-height:20px; }
+  .answer-display{
+    background:var(--panel); border:2px solid var(--line); border-radius:18px; text-align:center;
+    font-size:52px; font-weight:800; padding:14px 10px; margin:12px 0 16px; min-height:96px;
+    font-variant-numeric:tabular-nums; letter-spacing:.04em; word-break:break-all;
+  }
+  .answer-display.empty{ color:var(--faint); }
+  .keypad{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .keypad button{ background:var(--panel); color:var(--ink); border:1px solid var(--line);
+    font-size:30px; font-weight:800; padding:16px 0; min-height:72px; border-radius:16px;
+    font-variant-numeric:tabular-nums; }
+  .keypad button:active{ background:var(--panel2); }
+  .keypad button.key-sub{ font-size:17px; color:var(--muted); }
+  .btn-decide{ width:100%; background:var(--yellow); color:var(--yellow-ink); font-size:23px;
+    font-weight:800; border-radius:18px; padding:17px; margin-top:12px; min-height:66px; }
+  .btn-decide:disabled{ opacity:.35; cursor:default; }
+
+  /* ---------- result ---------- */
+  .result-mark{ font-size:110px; font-weight:800; line-height:1.1; text-align:center; }
+  .result-mark.ok{ color:var(--teal); }
+  .result-mark.ng{ color:var(--coral); }
+  .result-word{ text-align:center; font-size:24px; font-weight:800; margin:2px 0 18px; }
+  .result-answers{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .result-box{ background:var(--panel); border:1px solid var(--line); border-radius:16px;
+    padding:16px 10px; text-align:center; }
+  .result-box span{ display:block; font-size:12.5px; color:var(--faint); margin-bottom:6px; }
+  .result-box b{ font-size:38px; font-weight:800; font-variant-numeric:tabular-nums; word-break:break-all; }
+  .result-box.correct b{ color:var(--yellow); }
+  .equation{ background:var(--bg2); border:1px solid var(--line); border-radius:16px;
+    padding:16px 18px; margin-top:12px; text-align:center; font-size:21px; line-height:1.7;
+    font-variant-numeric:tabular-nums; word-break:break-word; }
+  .equation .eq-label{ display:block; font-size:12.5px; color:var(--faint); margin-bottom:6px; }
+  .equation b{ color:var(--yellow); }
+
+  @media (max-width:420px){
+    h1{ font-size:26px; }
+    .digit-sample{ font-size:44px; min-width:96px; }
+    .ready-title{ font-size:34px; }
+    .answer-display{ font-size:44px; min-height:86px; }
+    .keypad button{ min-height:64px; font-size:27px; padding:13px 0; }
+    .stats-row{ grid-template-columns:repeat(4,1fr); }
+    .stat b{ font-size:20px; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{ transition:none !important; animation:none !important; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+
+  <!-- ===== 桁数選択 ===== -->
+  <section id="screen-digits">
+    <p class="app-title">フラッシュ暗算</p>
+    <span class="step-label">STEP 1</span>
+    <h1>何桁の数字で<br><span class="accent">挑戦する？</span></h1>
+    <p class="lead">数字が1つずつパッと出るので、頭の中でたしていってね。まずは桁数を選んで。</p>
+    <div class="digit-grid" id="digit-grid"></div>
+
+    <div class="panel">
+      <h2>これまでの記録</h2>
+      <div class="stats-row" id="stats-home"></div>
+    </div>
+
+    <div class="panel">
+      <h2>設定</h2>
+      <div data-settings></div>
+    </div>
+
+    <div class="reset-zone" id="reset-zone"></div>
+
+    <p class="note">※ 公益社団法人全国珠算教育連盟（全珠連）は、級・段位ごとの桁数や表示速度を公表していません。このアプリでは、10級から十段まで上がるほど口数が増えて間隔が短くなる段階表を、桁数共通の練習用設定として使っています。公式の検定基準ではありません。</p>
+  </section>
+
+  <!-- ===== 級・段選択 ===== -->
+  <section id="screen-levels" class="hidden">
+    <button class="back-btn" id="levels-back" type="button">← 桁数を変える</button>
+    <span class="step-label">STEP 2</span>
+    <h1 id="levels-title">級・段を選んでね</h1>
+    <p class="lead">上がるほど口数が増えて、数字の出る間隔が短くなるよ。</p>
+    <div class="level-grid" id="level-grid"></div>
+    <p class="note">合計秒数は、1口あたりの間隔 × 口数だよ。</p>
+  </section>
+
+  <!-- ===== 出題前 ===== -->
+  <section id="screen-ready" class="hidden">
+    <div class="ready-card">
+      <p class="ready-title" id="ready-title"></p>
+      <p class="ready-spec" id="ready-spec"></p>
+      <p class="ready-record" id="ready-record"></p>
+    </div>
+    <button class="btn-start" id="btn-start" type="button">スタート</button>
+    <div class="nav-row">
+      <button id="ready-change-level" type="button">級・段を変える</button>
+      <button id="ready-change-digits" type="button">桁数を変える</button>
+    </div>
+    <div class="panel">
+      <h2>設定</h2>
+      <div data-settings></div>
+    </div>
+  </section>
+
+  <!-- ===== カウントダウン / 数字表示 ===== -->
+  <section id="screen-stage" class="hidden">
+    <div class="stage">
+      <div class="stage-top">
+        <span class="stage-label" id="stage-label"></span>
+        <button class="stop-btn" data-stop type="button">止める</button>
+      </div>
+      <div class="big-stage">
+        <div id="countdown-box">
+          <div class="countdown-num" id="countdown-num">3</div>
+          <div class="countdown-word">よーい…</div>
+        </div>
+        <div id="flash-box" class="hidden">
+          <div class="flash-num" id="flash-num">0</div>
+          <div class="progress-dots" id="progress-dots"></div>
+          <div class="progress-text" id="progress-text"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 回答 ===== -->
+  <section id="screen-answer" class="hidden">
+    <div class="stage-top">
+      <span class="stage-label" id="answer-label"></span>
+      <button class="stop-btn" data-stop type="button">止める</button>
+    </div>
+    <p class="answer-prompt">合計はいくつ？</p>
+    <div class="timer-wrap" id="timer-wrap"><div class="timer-bar" id="timer-bar"></div></div>
+    <p class="timer-text" id="timer-text"></p>
+    <div class="answer-display empty" id="answer-display">？</div>
+    <div class="keypad" id="keypad"></div>
+    <button class="btn-decide" id="btn-decide" type="button" disabled>決定</button>
+  </section>
+
+  <!-- ===== 判定 ===== -->
+  <section id="screen-result" class="hidden">
+    <div class="result-mark" id="result-mark">○</div>
+    <p class="result-word" id="result-word"></p>
+    <div class="result-answers">
+      <div class="result-box correct"><span>正解</span><b id="result-correct"></b></div>
+      <div class="result-box"><span>自分の答え</span><b id="result-mine"></b></div>
+    </div>
+    <div class="equation"><span class="eq-label">出た数字</span><span id="result-equation"></span></div>
+    <div class="panel">
+      <h2>これまでの記録</h2>
+      <div class="stats-row" id="stats-result"></div>
+    </div>
+    <button class="btn-start" id="btn-next" type="button">同じ級・段でもう1問</button>
+    <div class="nav-row">
+      <button id="result-change-level" type="button">級・段を変える</button>
+      <button id="result-change-digits" type="button">桁数を変える</button>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ===== 難易度表（桁数共通の練習用設定） ===== */
+  var LEVELS = [
+    { name:"10級", count:2,  interval:2.00 },
+    { name:"9級",  count:3,  interval:1.80 },
+    { name:"8級",  count:4,  interval:1.60 },
+    { name:"7級",  count:5,  interval:1.45 },
+    { name:"6級",  count:6,  interval:1.30 },
+    { name:"5級",  count:7,  interval:1.18 },
+    { name:"4級",  count:8,  interval:1.08 },
+    { name:"3級",  count:9,  interval:0.98 },
+    { name:"2級",  count:10, interval:0.90 },
+    { name:"1級",  count:11, interval:0.82 },
+    { name:"初段", count:12, interval:0.75 },
+    { name:"二段", count:13, interval:0.68 },
+    { name:"三段", count:14, interval:0.62 },
+    { name:"四段", count:15, interval:0.56 },
+    { name:"五段", count:15, interval:0.50 },
+    { name:"六段", count:15, interval:0.44 },
+    { name:"七段", count:15, interval:0.38 },
+    { name:"八段", count:15, interval:0.32 },
+    { name:"九段", count:15, interval:0.26 },
+    { name:"十段", count:15, interval:0.20 }
+  ];
+  var DIGIT_INFO = [
+    { digits:1, sample:"7",   range:"1 〜 9 の数字" },
+    { digits:2, sample:"42",  range:"10 〜 99 の数字" },
+    { digits:3, sample:"358", range:"100 〜 999 の数字" }
+  ];
+  var STORAGE_KEY = "flash-anzan-html-v1";
+
+  /* ===== 保存（localStorageが使えなければメモリのみ） ===== */
+  function defaultData(){
+    return {
+      settings:{ timeLimit:10, sound:true },   // timeLimit: 10 または null（制限なし）
+      stats:{ total:0, correct:0, streak:0, best:0, per:{} }
+    };
+  }
+  var data = defaultData();
+  try {
+    var raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      var parsed = JSON.parse(raw);
+      if (parsed && parsed.settings && parsed.stats) data = parsed;
+    }
+  } catch(e) { /* プレビュー等で使えない場合は初期値のまま */ }
+  if (!data.stats.per) data.stats.per = {};
+  function save(){
+    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+    catch(e) { /* 保存できなくても動作は続ける */ }
+  }
+
+  /* ===== 状態 ===== */
+  var state = {
+    digits:2, levelIndex:0,
+    numbers:[], sum:0, answer:"", phase:"digits", // digits|levels|ready|countdown|flash|answer|result
+    runId:0, rafId:null, timedOut:false
+  };
+
+  function $(id){ return document.getElementById(id); }
+  function level(){ return LEVELS[state.levelIndex]; }
+  function fmtSec(x){ return (Math.round(x*100)/100).toFixed(2).replace(/0$/,""); }
+  function perKey(){ return state.digits + "-" + state.levelIndex; }
+  function perRecord(digits, idx){
+    return data.stats.per[digits + "-" + idx] || { a:0, c:0 };
+  }
+
+  /* ===== 音 ===== */
+  var audioCtx = null;
+  function beep(freq, dur, delay, type, vol){
+    if (!data.settings.sound) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var t = audioCtx.currentTime + (delay || 0);
+      var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.type = type || "sine"; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(vol || 0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(t); osc.stop(t + dur + 0.02);
+    } catch(e) {}
+  }
+  function soundTick(){ beep(880, 0.07, 0, "sine", 0.06); }
+  function soundGo(){ beep(1320, 0.14, 0, "sine", 0.1); }
+  function soundOk(){ beep(1046, 0.13, 0, "sine", 0.12); beep(1568, 0.22, 0.12, "sine", 0.12); }
+  function soundNg(){ beep(220, 0.3, 0, "triangle", 0.14); }
+
+  /* ===== 画面切り替え ===== */
+  var SCREENS = ["digits","levels","ready","stage","answer","result"];
+  function show(name){
+    SCREENS.forEach(function(s){
+      $("screen-" + s).classList.toggle("hidden", s !== name);
+    });
+    window.scrollTo(0, 0);
+  }
+
+  /* ===== 設定UI（桁数選択と出題前の両方） ===== */
+  function renderSettings(){
+    var html =
+      '<div class="setting-row"><div><div class="s-label">回答の制限時間</div>' +
+      '<div class="s-sub">数字が出終わってから答えるまで</div></div>' +
+      '<div class="seg" role="group" aria-label="回答の制限時間">' +
+      '<button type="button" data-set-time="10" class="' + (data.settings.timeLimit === 10 ? "on" : "") + '">10秒</button>' +
+      '<button type="button" data-set-time="none" class="' + (data.settings.timeLimit === null ? "on" : "") + '">制限なし</button>' +
+      '</div></div>' +
+      '<div class="setting-row"><div><div class="s-label">音</div>' +
+      '<div class="s-sub">カウントダウンと判定の音</div></div>' +
+      '<div class="seg" role="group" aria-label="音">' +
+      '<button type="button" data-set-sound="on" class="' + (data.settings.sound ? "on" : "") + '">オン</button>' +
+      '<button type="button" data-set-sound="off" class="' + (!data.settings.sound ? "on" : "") + '">オフ</button>' +
+      '</div></div>';
+    var boxes = document.querySelectorAll("[data-settings]");
+    for (var i = 0; i < boxes.length; i++) boxes[i].innerHTML = html;
+  }
+
+  /* ===== 記録表示 ===== */
+  function statsHtml(){
+    var s = data.stats;
+    var rate = s.total ? Math.round(s.correct / s.total * 100) : 0;
+    return '<div class="stat"><b>' + s.total + '</b><span>出題数</span></div>' +
+           '<div class="stat"><b>' + s.correct + '</b><span>正解数</span></div>' +
+           '<div class="stat"><b>' + rate + '%</b><span>正答率</span></div>' +
+           '<div class="stat"><b>' + s.streak + '</b><span>連続正解（最高 ' + s.best + '）</span></div>';
+  }
+  function renderStats(){
+    $("stats-home").innerHTML = statsHtml();
+    $("stats-result").innerHTML = statsHtml();
+  }
+
+  /* ===== リセット（確認付き・ページ内UI） ===== */
+  var resetArmed = false;
+  function renderReset(){
+    var zone = $("reset-zone");
+    if (!resetArmed) {
+      zone.innerHTML = '<button class="reset-btn" type="button" id="btn-reset">記録をリセットする</button>';
+      $("btn-reset").addEventListener("click", function(){ resetArmed = true; renderReset(); });
+    } else {
+      zone.innerHTML = '<div class="reset-confirm"><span>記録を全部消す？</span>' +
+        '<button class="btn-danger" type="button" id="btn-reset-yes">消す</button>' +
+        '<button class="btn-ghost" type="button" id="btn-reset-no">やめる</button></div>';
+      $("btn-reset-yes").addEventListener("click", function(){
+        data.stats = { total:0, correct:0, streak:0, best:0, per:{} };
+        save(); resetArmed = false; renderReset(); renderStats();
+      });
+      $("btn-reset-no").addEventListener("click", function(){ resetArmed = false; renderReset(); });
+    }
+  }
+
+  /* ===== 桁数選択 ===== */
+  function renderDigits(){
+    $("digit-grid").innerHTML = DIGIT_INFO.map(function(d){
+      return '<button class="digit-card" type="button" data-digits="' + d.digits + '">' +
+        '<span class="digit-sample">' + d.sample + '</span>' +
+        '<span class="digit-meta"><b>' + d.digits + '桁</b><span>' + d.range + 'が1つずつ出るよ</span></span>' +
+        '<span class="digit-arrow">›</span></button>';
+    }).join("");
+    renderStats(); renderSettings(); renderReset();
+  }
+
+  /* ===== 級・段選択 ===== */
+  function renderLevels(){
+    $("levels-title").innerHTML = state.digits + '桁の<span class="accent">級・段</span>を選んでね';
+    $("level-grid").innerHTML = LEVELS.map(function(lv, i){
+      var rec = perRecord(state.digits, i);
+      var recText = rec.a
+        ? '挑戦 <b>' + rec.a + '</b> 回 ／ 正解 <b>' + rec.c + '</b> 回'
+        : 'まだ挑戦していない';
+      return '<button class="level-card' + (i >= 10 ? " dan" : "") + '" type="button" data-level="' + i + '">' +
+        '<div class="lv-name">' + lv.name + '</div>' +
+        '<div class="lv-spec">' + lv.count + '口 ／ 間隔 ' + fmtSec(lv.interval) + '秒<br>合計 ' +
+          fmtSec(lv.count * lv.interval) + '秒</div>' +
+        '<div class="lv-record">' + recText + '</div></button>';
+    }).join("");
+  }
+
+  /* ===== 出題前 ===== */
+  function renderReady(){
+    var lv = level(), rec = perRecord(state.digits, state.levelIndex);
+    $("ready-title").innerHTML = state.digits + '桁・<span class="accent">' + lv.name + '</span>';
+    $("ready-spec").innerHTML =
+      lv.count + '口の数字が、' + fmtSec(lv.interval) + '秒間隔で出るよ<br>合計 ' +
+      fmtSec(lv.count * lv.interval) + '秒 ／ 回答 ' +
+      (data.settings.timeLimit === null ? "制限なし" : data.settings.timeLimit + "秒");
+    $("ready-record").innerHTML = rec.a
+      ? 'この段階の記録：挑戦 <b>' + rec.a + '</b> 回 ／ 正解 <b>' + rec.c + '</b> 回'
+      : 'この段階はまだ挑戦していないよ';
+    renderSettings();
+  }
+
+  function goDigits(){ cancelRun(); state.phase = "digits"; resetArmed = false; renderDigits(); show("digits"); }
+  function goLevels(){ cancelRun(); state.phase = "levels"; renderLevels(); show("levels"); }
+  function goReady(){ cancelRun(); state.phase = "ready"; renderReady(); show("ready"); }
+
+  /* ===== 出題 ===== */
+  function makeNumbers(){
+    var min = state.digits === 1 ? 1 : Math.pow(10, state.digits - 1);
+    var max = Math.pow(10, state.digits) - 1;
+    var nums = [], prev = null;
+    for (var i = 0; i < level().count; i++) {
+      var n;
+      do { n = min + Math.floor(Math.random() * (max - min + 1)); } while (n === prev);
+      nums.push(n); prev = n;
+    }
+    return nums;
+  }
+
+  function cancelRun(){
+    state.runId++;
+    if (state.rafId !== null) { cancelAnimationFrame(state.rafId); state.rafId = null; }
+  }
+
+  function startQuestion(){
+    cancelRun();
+    var runId = state.runId;
+    state.numbers = makeNumbers();
+    state.sum = state.numbers.reduce(function(a, b){ return a + b; }, 0);
+    state.answer = ""; state.timedOut = false;
+    state.phase = "countdown";
+    $("stage-label").textContent = state.digits + "桁・" + level().name + "（" + level().count + "口）";
+    $("countdown-box").classList.remove("hidden");
+    $("flash-box").classList.add("hidden");
+    show("stage");
+    // 音の初期化はタップのタイミングで
+    beep(660, 0.05, 0, "sine", 0.0001);
+
+    var STEP = 750, total = STEP * 3, start = performance.now(), lastShown = null;
+    function frame(now){
+      if (runId !== state.runId) return;
+      var elapsed = now - start;
+      if (elapsed >= total) { startFlash(runId); return; }
+      var n = 3 - Math.floor(elapsed / STEP);
+      if (n !== lastShown) { lastShown = n; $("countdown-num").textContent = n; soundTick(); }
+      state.rafId = requestAnimationFrame(frame);
+    }
+    state.rafId = requestAnimationFrame(frame);
+  }
+
+  function startFlash(runId){
+    state.phase = "flash";
+    soundGo();
+    var lv = level(), periodMs = lv.interval * 1000;
+    var showMs = periodMs * 0.72; // 周期の最後に短い空白
+    $("countdown-box").classList.add("hidden");
+    $("flash-box").classList.remove("hidden");
+    var dots = "";
+    for (var i = 0; i < lv.count; i++) dots += "<i></i>";
+    $("progress-dots").innerHTML = dots;
+    var dotEls = $("progress-dots").children;
+    var flashEl = $("flash-num");
+    var start = performance.now(), lastIndex = -1, lastVisible = null;
+
+    function frame(now){
+      if (runId !== state.runId) return;
+      var elapsed = now - start; // 絶対時刻基準でドリフトなし
+      var index = Math.floor(elapsed / periodMs);
+      if (index >= lv.count) { startAnswer(runId); return; }
+      var visible = (elapsed - index * periodMs) < showMs;
+      if (index !== lastIndex) {
+        lastIndex = index;
+        flashEl.textContent = state.numbers[index];
+        $("progress-text").textContent = (index + 1) + " / " + lv.count + " 口目";
+        for (var j = 0; j < dotEls.length; j++) dotEls[j].classList.toggle("done", j <= index);
+        soundTick();
+      }
+      if (visible !== lastVisible) {
+        lastVisible = visible;
+        flashEl.classList.toggle("blank", !visible);
+      }
+      state.rafId = requestAnimationFrame(frame);
+    }
+    state.rafId = requestAnimationFrame(frame);
+  }
+
+  /* ===== 回答 ===== */
+  function renderAnswerDisplay(){
+    var el = $("answer-display");
+    if (state.answer === "") { el.textContent = "？"; el.classList.add("empty"); }
+    else { el.textContent = state.answer; el.classList.remove("empty"); }
+    $("btn-decide").disabled = state.answer === "";
+  }
+
+  function startAnswer(runId){
+    state.phase = "answer";
+    state.answer = "";
+    $("answer-label").textContent = state.digits + "桁・" + level().name;
+    renderAnswerDisplay();
+    show("answer");
+
+    var limit = data.settings.timeLimit;
+    if (limit === null) {
+      $("timer-wrap").classList.add("hidden");
+      $("timer-text").textContent = "制限時間なし。ゆっくりどうぞ";
+      return;
+    }
+    $("timer-wrap").classList.remove("hidden");
+    var deadline = performance.now() + limit * 1000;
+    function frame(now){
+      if (runId !== state.runId || state.phase !== "answer") return;
+      var remain = deadline - now;
+      if (remain <= 0) {
+        $("timer-bar").style.width = "0%";
+        $("timer-text").textContent = "時間切れ";
+        state.timedOut = true;
+        judge();
+        return;
+      }
+      var ratio = remain / (limit * 1000);
+      var bar = $("timer-bar");
+      bar.style.width = (ratio * 100) + "%";
+      bar.classList.toggle("low", remain <= 3000);
+      $("timer-text").textContent = "あと " + Math.ceil(remain / 1000) + " 秒";
+      state.rafId = requestAnimationFrame(frame);
+    }
+    state.rafId = requestAnimationFrame(frame);
+  }
+
+  function pressKey(k){
+    if (state.phase !== "answer") return;
+    if (k === "clear") state.answer = "";
+    else if (k === "del") state.answer = state.answer.slice(0, -1);
+    else if (/^[0-9]$/.test(k)) {
+      if (state.answer.length >= 7) return;
+      if (state.answer === "0") state.answer = k;
+      else state.answer += k;
+    }
+    renderAnswerDisplay();
+  }
+
+  /* ===== 判定 ===== */
+  function judge(){
+    cancelRun();
+    state.phase = "result";
+    var mine = state.answer === "" ? null : parseInt(state.answer, 10);
+    var ok = mine !== null && mine === state.sum;
+
+    var s = data.stats;
+    s.total++; if (ok) { s.correct++; s.streak++; if (s.streak > s.best) s.best = s.streak; }
+    else s.streak = 0;
+    var key = perKey();
+    if (!s.per[key]) s.per[key] = { a:0, c:0 };
+    s.per[key].a++; if (ok) s.per[key].c++;
+    save();
+
+    var mark = $("result-mark");
+    mark.textContent = ok ? "○" : "×";
+    mark.className = "result-mark " + (ok ? "ok" : "ng");
+    $("result-word").textContent = ok ? "正解！すごい！" : (state.timedOut ? "時間切れ…惜しい！" : "残念、もう一回！");
+    $("result-correct").textContent = state.sum;
+    $("result-mine").textContent = mine === null ? "—" : mine;
+    $("result-equation").innerHTML =
+      state.numbers.join(" ＋ ") + " ＝ <b>" + state.sum + "</b>";
+    renderStats();
+    show("result");
+    if (ok) soundOk(); else soundNg();
+  }
+
+  /* ===== 止める ===== */
+  function stopQuestion(){
+    if (state.phase !== "countdown" && state.phase !== "flash" && state.phase !== "answer") return;
+    goReady(); // 記録には数えず、同じ桁数・級段位の出題前へ
+  }
+
+  /* ===== テンキー ===== */
+  (function buildKeypad(){
+    var keys = ["1","2","3","4","5","6","7","8","9","clear","0","del"];
+    $("keypad").innerHTML = keys.map(function(k){
+      if (k === "clear") return '<button type="button" class="key-sub" data-key="clear">クリア</button>';
+      if (k === "del") return '<button type="button" class="key-sub" data-key="del">消す</button>';
+      return '<button type="button" data-key="' + k + '">' + k + '</button>';
+    }).join("");
+  })();
+
+  /* ===== イベント ===== */
+  document.addEventListener("click", function(e){
+    var t = e.target.closest("button");
+    if (!t) return;
+    if (t.hasAttribute("data-digits")) {
+      state.digits = parseInt(t.getAttribute("data-digits"), 10);
+      goLevels();
+    } else if (t.hasAttribute("data-level")) {
+      state.levelIndex = parseInt(t.getAttribute("data-level"), 10);
+      goReady();
+    } else if (t.hasAttribute("data-key")) {
+      pressKey(t.getAttribute("data-key"));
+    } else if (t.hasAttribute("data-stop")) {
+      stopQuestion();
+    } else if (t.hasAttribute("data-set-time")) {
+      data.settings.timeLimit = t.getAttribute("data-set-time") === "none" ? null : 10;
+      save(); renderSettings();
+      if (state.phase === "ready") renderReady();
+    } else if (t.hasAttribute("data-set-sound")) {
+      data.settings.sound = t.getAttribute("data-set-sound") === "on";
+      save(); renderSettings();
+      if (data.settings.sound) soundTick();
+    }
+  });
+
+  $("levels-back").addEventListener("click", goDigits);
+  $("btn-start").addEventListener("click", startQuestion);
+  $("ready-change-level").addEventListener("click", goLevels);
+  $("ready-change-digits").addEventListener("click", goDigits);
+  $("btn-decide").addEventListener("click", function(){
+    if (state.phase === "answer" && state.answer !== "") judge();
+  });
+  $("btn-next").addEventListener("click", startQuestion);
+  $("result-change-level").addEventListener("click", goLevels);
+  $("result-change-digits").addEventListener("click", goDigits);
+
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Escape") { stopQuestion(); return; }
+    if (state.phase === "answer") {
+      if (/^[0-9]$/.test(e.key)) pressKey(e.key);
+      else if (e.key === "Backspace") { e.preventDefault(); pressKey("del"); }
+      else if (e.key === "Enter" && state.answer !== "") judge();
+    } else if (state.phase === "ready" && e.key === "Enter") {
+      startQuestion();
+    } else if (state.phase === "result" && e.key === "Enter") {
+      startQuestion();
+    }
+  });
+
+  /* ===== 初期表示 ===== */
+  renderDigits();
+  show("digits");
+})();
+</script>
+</body>
+</html>
