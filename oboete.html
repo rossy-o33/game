@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>おぼえて!なにがあった?</title>
+<meta name="claude:search" content="場面に出てくる言葉や絵を数秒で覚え、あとの問題に答えるスマホ用の記憶力ゲーム。なにがあった?、なにが消えた?、なにが増えた?、どこにあった?の4種類。1人プレイと、画面を上下に分けて2人が同時に早押しで対戦する遊び方があり、明るくやわらかい配色。">
+<style>
+:root{--bg:#fff6e0;--ink:#22304a;--p1:#2f8cff;--p2:#ff5e8a;--ok:#2bb673;--ng:#e5484d;--card:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17203a;--ink:#f3efe2;--card:#2c3a66}}
+:root[data-theme="dark"]{--bg:#17203a;--ink:#f3efe2;--card:#2c3a66}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Maru Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif;touch-action:manipulation;-webkit-user-select:none;user-select:none;overflow:hidden}
+#app{height:100%;display:flex;flex-direction:column}
+.menu{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:16px;text-align:center}
+h1{font-size:34px;margin:0;line-height:1.2}
+.sub{font-size:14px;max-width:300px;line-height:1.6;margin:0}
+.row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center}
+.row b{font-size:13px;width:100%}
+button{font:inherit;color:inherit;cursor:pointer}
+.pl{border:2px solid var(--ink);background:transparent;border-radius:20px;padding:8px 14px;font-size:15px}
+.pl.on{background:var(--ink);color:var(--bg)}
+.go{border:0;border-radius:18px;padding:16px 0;width:260px;font-size:20px;font-weight:700;color:#fff;box-shadow:0 4px 0 #0003}
+.pn{flex:1;min-height:0;display:flex;flex-direction:column;padding:6px 0;--c:var(--p1)}
+.pn[data-p="1"]{--c:var(--p2);transform:rotate(180deg)}
+.hd{display:flex;gap:10px;align-items:center;padding:0 12px 4px;font-weight:700;font-size:15px;color:var(--c)}
+.hd small{margin-left:auto;color:var(--ink);opacity:.6}
+.st{position:relative;flex:1;min-height:0;container-type:size;border-radius:16px;overflow:hidden;margin:0 8px;box-shadow:inset 0 0 0 3px var(--c)}
+.cd{position:absolute;transform:translate(-50%,-50%);width:min(21cqw,30cqh);height:min(21cqw,30cqh);background:var(--card);border-radius:14px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 #0003;animation:pop .25s ease-out}
+@keyframes pop{from{transform:translate(-50%,-50%) scale(.3);opacity:0}}
+@media(prefers-reduced-motion:reduce){.cd{animation:none}}
+.cd .e{font-size:min(13cqw,19cqh)}
+.cd .w{font-size:min(5.2cqw,7.5cqh);font-weight:700;text-align:center;line-height:1.1}
+.cd.q{background:#7a86b6;color:#fff;font-size:min(10cqw,15cqh);font-weight:700}
+.cd.q[data-a]{outline:3px dashed #fff8}
+.cd.hl{outline:4px solid #ffc400;z-index:2}
+.bar{height:6px;margin:6px 10px;background:#0002;border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--c);transform-origin:left}
+.qa{padding:0 8px;min-height:104px}
+.pr{font-size:18px;font-weight:700;text-align:center;height:30px;display:flex;align-items:center;justify-content:center;gap:6px}
+.pr .e{font-size:26px}.pr .w{font-size:18px}
+.ch{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ch button{height:48px;border:2px solid var(--ink);background:var(--card);border-radius:12px;display:flex;align-items:center;justify-content:center}
+.ch .e{font-size:28px}.ch .w{font-size:18px;font-weight:700}
+.ch button.ok,.cd.ok{background:var(--ok);color:#fff}
+.ch button.ng,.cd.ng{background:var(--ng);color:#fff}
+.mid{display:flex;justify-content:center;gap:8px;align-items:center;min-height:8px;background:linear-gradient(90deg,var(--p1),var(--p2))}
+.mid.fin{background:none;padding:6px}
+.mid button{border:2px solid var(--ink);background:var(--card);border-radius:14px;padding:10px 16px;font-size:15px;font-weight:700}
+.rs{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center}
+.rs h2{margin:0;font-size:30px;color:var(--c)}
+.rs p{margin:0;font-size:16px}
+</style></head><body>
+<div id="app"></div>
+<script>
+const IT=[['りんご','🍎'],['ねこ','🐱'],['いぬ','🐶'],['でんしゃ','🚃'],['さかな','🐟'],['バナナ','🍌'],['くるま','🚗'],['ほし','⭐'],['ぞう','🐘'],['いちご','🍓'],['ひこうき','✈️'],['うさぎ','🐰'],['パン','🍞'],['くま','🐻'],['ふね','🚢'],['ぶどう','🍇'],['かえる','🐸'],['たいよう','☀️'],['ケーキ','🍰'],['ロケット','🚀'],['ペンギン','🐧'],['すいか','🍉'],['じてんしゃ','🚲'],['たこ','🐙']];
+const SC=['linear-gradient(#ffe9b8,#ffd29a)','linear-gradient(#bfeaff,#6cc4f0)','linear-gradient(#d8f5b5,#9edc7a)'];
+const $=(s,e=document)=>e.querySelector(s),R=n=>Math.random()*n|0,sh=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+const S={mode:'m',diff:1,np:1};let Q,qi,ph,done,sc,lv,cb,first,okc,tm=[];
+const T=(f,ms)=>tm.push(setTimeout(f,ms)),clearT=()=>{tm.forEach(clearTimeout);tm=[]};
+const P=p=>$('.pn[data-p="'+p+'"]'),eachP=f=>{for(let p=0;p<S.np;p++)f(p)};
+const face=(it,k)=>k=='e'?`<span class="e">${it[1]}</span>`:`<span class="w">${it[0]}</span>`;
+function menu(){clearT();ph='';const pl=(k,v,l)=>`<button class="pl ${S[k]==v?'on':''}" onclick="S.${k}=${typeof v=='string'?`'${v}'`:v};menu()">${l}</button>`;
+$('#app').innerHTML=`<div class="menu"><h1>おぼえて!<br>なにがあった?</h1><p class="sub">場面に出たものをおぼえて、あとの問題に答えよう。2人対戦は同時に早押し!</p>
+<div class="row"><b>でてくるもの</b>${pl('mode','w','ことば')}${pl('mode','e','え')}${pl('mode','m','まぜ')}</div>
+<div class="row"><b>むずかしさ</b>${pl('diff',0,'かんたん')}${pl('diff',1,'ふつう')}${pl('diff',2,'むずかしい')}</div>
+<button class="go" style="background:var(--p1)" onclick="start(1)">1人であそぶ</button><button class="go" style="background:var(--p2)" onclick="start(2)">2人でたいせん</button></div>`}
+function start(n){S.np=n;qi=0;sc=[0,0];lv=[3,3];cb=[0,0];okc=[0,0];
+const pn=p=>`<section class="pn" data-p="${p}"><div class="hd"></div><div class="st"></div><div class="bar"><i></i></div><div class="qa"></div></section>`;
+$('#app').innerHTML=n==2?pn(1)+'<div class="mid"></div>'+pn(0):pn(0);next()}
+function hdr(p){P(p).querySelector('.hd').innerHTML=`${S.np==2?'<span>P'+(p+1)+'</span>':''}<span>⭐${sc[p]}</span>${S.np==1?'<span>'+'❤️'.repeat(Math.max(0,lv[0]))+'</span>':''}<small>${Math.min(qi+1,10)}/10</small>`}
+function stage(p,list,m,hl){P(p).querySelector('.st').innerHTML=list.map(c=>`<div class="cd ${m=='h'?'q':''} ${hl==c?'hl':''}" style="left:${c.slot%4*25+12.5}%;top:${(c.slot/4|0)*33.3+16.7}%" ${m=='h'&&Q.type=='where'?`data-p="${p}" data-a="${c.slot}"`:''}>${m=='h'?'?':face(c.it,c.k)}</div>`).join('')}
+function bar(p,t){const i=P(p).querySelector('.bar i');i.style.transition='none';i.style.transform='scaleX(1)';void i.offsetWidth;i.style.transition=`transform ${t}s linear`;i.style.transform='scaleX(0)'}
+function mk(qi){const n=Math.min(11,[4,6,9][S.diff]+(S.np==1?qi/3|0:0)),pool=sh(IT),spare=pool.slice(n),sl=sh([...Array(12).keys()]),kd=()=>S.mode=='m'?'we'[R(2)]:S.mode;
+const cards=pool.slice(0,n).map((it,i)=>({it,slot:sl[i],k:kd()})),tys=['what','gone','added','where'].slice(0,S.diff?4:2),ty=tys[R(tys.length)];
+const X={type:ty,cards,bg:SC[R(3)],showT:[8,5,3][S.diff],full:cards},ch=(a,b)=>sh([a,...sh(b).slice(0,3)]);
+if(ty=='what'){const t=cards[0];Object.assign(X,{target:t,q:'どれが あった?',kind:t.k,ans:t.it[0],choices:ch(t.it,spare)})}
+if(ty=='gone'){const t=cards[0],r=cards.slice(1);Object.assign(X,{target:t,view2:r,q:'きえたのは どれ?',kind:t.k,ans:t.it[0],choices:ch(t.it,r.map(c=>c.it))})}
+if(ty=='added'){const t={it:spare[0],slot:sl[n],k:kd()};Object.assign(X,{target:t,view2:[...cards,t],full:[...cards,t],q:'ふえたのは どれ?',kind:t.k,ans:t.it[0],choices:ch(t.it,cards.map(c=>c.it))})}
+if(ty=='where'){Object.assign(X,{target:cards[0],ans:cards[0].slot})}
+return X}
+function next(){clearT();if(qi>=10||(S.np==1&&lv[0]<=0))return end();Q=mk(qi);done=[0,0];first=-1;ph='show';
+eachP(p=>{hdr(p);stage(p,Q.cards,'f');P(p).querySelector('.st').style.background=Q.bg;P(p).querySelector('.qa').innerHTML='<div class="pr">みて! おぼえよう</div>';bar(p,Q.showT)});
+T(ask,Q.showT*1000+400)}
+function ask(){ph='ask';eachP(p=>{stage(p,Q.view2||Q.cards,Q.view2?'f':'h');
+P(p).querySelector('.qa').innerHTML=`<div class="pr">${Q.type=='where'?face(Q.target.it,Q.target.k)+' は どこ?':Q.q}</div>`+(Q.choices?`<div class="ch">${Q.choices.map(c=>`<button data-p="${p}" data-a="${c[0]}">${face(c,Q.kind)}</button>`).join('')}</div>`:'');bar(p,10)});
+T(()=>{for(let p=0;p<S.np;p++)if(!done[p]){done[p]=1;miss(p)}reveal()},10400)}
+function miss(p){cb[p]=0;if(S.np==2)sc[p]=Math.max(0,sc[p]-5);else lv[0]--;hdr(p)}
+document.addEventListener('pointerdown',e=>{const t=e.target.closest('[data-a]');if(!t||ph!='ask')return;const p=+t.dataset.p;if(done[p])return;done[p]=1;
+const ok=t.dataset.a==Q.ans;t.classList.add(ok?'ok':'ng');
+if(ok){cb[p]++;okc[p]++;sc[p]+=10+Math.min(cb[p]-1,5)*2;if(S.np==2&&first<0){first=p;sc[p]+=5}hdr(p)}else miss(p);
+if(done.slice(0,S.np).every(x=>x))reveal()});
+function reveal(){if(ph=='rev')return;ph='rev';clearT();eachP(p=>{stage(p,Q.full,'f',Q.target);P(p).querySelectorAll('.ch button').forEach(b=>b.dataset.a==Q.ans&&b.classList.add('ok'));hdr(p)});T(()=>{qi++;next()},1700)}
+function end(){ph='end';clearT();let best='';
+eachP(p=>{const el=P(p);let h,b;
+if(S.np==1){const st=okc[0]>=9?3:okc[0]>=6?2:1;let bs=0;try{bs=+localStorage.getItem('qbest')||0;if(sc[0]>bs){bs=sc[0];localStorage.setItem('qbest',bs)}}catch(e){}
+h='★'.repeat(st)+'☆'.repeat(3-st);b=`${sc[0]}てん / ${okc[0]}もん せいかい<br>ベスト ${bs}てん`}
+else{const o=1-p;h=sc[p]>sc[o]?'かち!':sc[p]<sc[o]?'まけ':'ひきわけ';b=`${sc[p]}てん`}
+el.innerHTML=`<div class="rs"><h2>${h}</h2><p>${b}</p></div>`});
+const btn='<button onclick="start(S.np)">もういちど</button><button onclick="menu()">タイトルへ</button>';
+if(S.np==2){const m=$('.mid');m.className='mid fin';m.innerHTML=btn}else $('#app').insertAdjacentHTML('beforeend',`<div class="mid fin">${btn}</div>`)}
+menu();
+</script></body></html>
