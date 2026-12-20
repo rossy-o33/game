@@ -664,10 +664,31 @@ export function App() {
       failedChecks: result.checks.filter((c) => !c.ok).map((c) => ({ label: c.label, detail: c.detail })),
       thrustEndAt: result.thrustEndAt,
       hasCat: result.hasCat,
+      maxSpeed: result.maxSpeed,
+      maxDownSpeed: result.maxDownSpeed,
+      maxLateral: result.maxLateral,
+      finishTiltDeg: result.finishTiltDeg,
+      firstExplosionSec: result.firstExplosionSec,
+      // Saved progress so that, after the full clear, the experiment
+      // and the cat's challenge can quietly aim at unfinished goals.
+      postgame: bestQuery.data ? {
+        stages: ALL_STAGES,
+        progress,
+        stats,
+        titleStats,
+        totalFlights: bestQuery.data.totalFlights,
+        dailyLabel: daily?.label ?? null,
+        dailyDoneToday: dailyDoneToday || result.dailyDone,
+        dailyDoneThisFlight: result.dailyDone && !dailyDoneToday,
+      } : undefined,
     }, avoid);
     adviceRef.current = { result, advice };
     try {
-      localStorage.setItem(ADVICE_KEY, JSON.stringify(advice.map((a) => a.id)));
+      // Remember the last few flights' suggestions so the same target
+      // or wording does not come back right away.
+      const ids = advice.map((a) => a.id);
+      const history = [...avoid.filter((id) => !ids.includes(id)), ...ids].slice(-12);
+      localStorage.setItem(ADVICE_KEY, JSON.stringify(history));
     } catch { /* ignore */ }
     return advice;
   })();

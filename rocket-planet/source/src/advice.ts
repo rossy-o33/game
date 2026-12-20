@@ -5,11 +5,45 @@
 // out. Every rule has several phrasings, selection is seeded by the flight
 // result, and ids shown last time are avoided so the same advice does not
 // repeat back-to-back.
+//
+// After all 15 courses are conquered, the experiment and the cat's
+// challenge stop being random whims: they quietly point at real
+// unfinished business — unachieved titles (nearest first), courses
+// still missing the top clear rank, and unearned clean/thrifty medals —
+// with the actual numbers embedded but never named as such, so the
+// player can notice later why the cat said that. Before the full clear
+// they stay the conventional playful suggestions.
 
 import {
-designBalance, designMass, designThrust, PART_BY_ID,
+designBalance, designMass, designThrust, PARTS, PART_BY_ID,
 type PlacedPart, type StageDef,
 } from "./game";
+import {
+titlesFor, type PlayerStats, type StageProgressLike, type TitleStats,
+} from "./replay";
+
+/**
+ * Saved progress snapshot for post-clear hints. The current flight is
+ * folded in by buildAdvice, so a title/medal/rank earned by this very
+ * flight is never suggested back, and conquering the 15th course turns
+ * the hints on immediately.
+ */
+export interface PostgameContext {
+  stages: StageDef[];
+  progress: (StageProgressLike & {
+    bestScore?: number;
+    bestAltitudeM?: number;
+  })[];
+  stats: PlayerStats;
+  titleStats: TitleStats;
+  totalFlights: number;
+  /** Today's daily challenge label, if one is offered. */
+  dailyLabel?: string | null;
+  /** Daily already completed today (including by this flight). */
+  dailyDoneToday?: boolean;
+  /** This flight completed today's daily (and it was not done before). */
+  dailyDoneThisFlight?: boolean;
+}
 
 export interface AdviceInput {
   stage: StageDef;
@@ -30,6 +64,13 @@ export interface AdviceInput {
   failedChecks: { label: string; detail: string }[];
   thrustEndAt: number; // -1 if thrust never fully ran out
   hasCat: boolean;
+  /** Title metrics for this flight (post-clear hints only). */
+  maxSpeed?: number;
+  maxDownSpeed?: number;
+  maxLateral?: number;
+  finishTiltDeg?: number;
+  firstExplosionSec?: number;
+  postgame?: PostgameContext;
 }
 
 export interface Advice {
@@ -65,6 +106,635 @@ function choose(candidates: Candidate[], seed: number, avoid: string[]): Candida
   const top = pool[0]!.priority;
   const nearTop = pool.filter((c) => c.priority >= top - 12);
   return nearTop[Math.abs(seed) % nearTop.length] ?? pool[0]!;
+}
+
+// ------------------------------------------------- post-clear hints
+// One unfinished goal, phrased two ways: as a concrete experiment and
+// as the cat's unreasonable demand. Neither phrasing names what it is
+// really for; the numbers and conditions are the real ones.
+interface PostGoal {
+  target: string;
+  groups: string[];
+  score: number;
+  exp: string[];
+  chal: string[];
+}
+
+/** Per-course design tip that never fights that course's mission. */
+const STAGE_TIP: Record<string, string> = {
+  moon: "爆発物を外して左右対称に",
+  mars: "推力を重心の真下にそろえて翼で安定",
+  venus: "風船・扇風機で雲層をゆっくり登る",
+  mercury: "ブースターで初速を上げ、重い物は外す",
+  jupiter: "横向き扇風機で傾きを作りつつ、回転総数は抑える",
+  saturn: "横向きプロペラで輪ゲートの窓へ寄せる",
+  uranus: "ゆっくり回して到達時に横向き、回転総数は抑える",
+  neptune: "横向きエンジンを重心の高さに置き、回転を抑えて横へ流れる",
+  pluto: "ねこ搭乗・ボルトで固めて惰性でそっと近づく",
+  hanabi: "花火を低・中・高の段に分け、接続はボルトで固める",
+  asteroid: "横向きプロペラと磁石で鉄くずへ寄せる",
+  europa: "冷蔵庫を積んで熱い帯を守り、到達は穏やかに",
+  titan: "風船・扇風機で観測帯をゆっくり漂う",
+  comet: "ダイナマイトを氷壁の手前で弾ける段に置く",
+  earthreturn: "ねことパラシュート2個で穏やかに帰る",
+};
+
+/** A course where each part earns its keep, for part-carrying goals. */
+const PART_COURSE: Record<string, { stage: string; tip: string }> = {
+  engine: { stage: "moon", tip: "主力エンジンを重心の真下に" },
+  tank: { stage: "moon", tip: "タンクでエンジンの燃焼を伸ばす" },
+  wing: { stage: "mars", tip: "翼を左右対称に付けて真っ直ぐ" },
+  booster: { stage: "mercury", tip: "ブースターで初速を稼ぐ" },
+  fan: { stage: "venus", tip: "扇風機で雲層をゆっくり" },
+  bolt: { stage: "moon", tip: "接続部をボルトで固める" },
+  nose: { stage: "moon", tip: "ノーズで空気抵抗を減らす" },
+  propeller: { stage: "asteroid", tip: "横向きプロペラで鉄くずへ寄せる" },
+  balloon: { stage: "titan", tip: "風船の浮力で観測帯を漂う" },
+  body: { stage: "moon", tip: "本体の筒でつないで安定させる" },
+  cat: { stage: "pluto", tip: "ねこと一緒に穏やかに届ける" },
+  gyro: { stage: "mars", tip: "ジャイロで姿勢を安定させる" },
+  spring: { stage: "asteroid", tip: "バネ接続のぐにゃぐにゃを抱えて進む" },
+  duck: { stage: "asteroid", tip: "アヒルをてっぺんに乗せて進む" },
+  dynamite: { stage: "comet", tip: "氷壁の手前で弾ける段に置く" },
+  firework: { stage: "hanabi", tip: "低・中・高の段に分けて置く" },
+  magnet: { stage: "asteroid", tip: "磁石で鉄くずの回収範囲を広げる" },
+  fridge: { stage: "europa", tip: "冷蔵庫で標本を冷やして守る" },
+  melon: { stage: "asteroid", tip: "スイカを割らずに抱えて進む" },
+  wheel: { stage: "asteroid", tip: "車輪は保険として下に付ける" },
+  parachute: { stage: "earthreturn", tip: "落下時に開いて穏やかに帰る" },
+};
+
+interface EffectivePostgame {
+  allCleared: boolean;
+  progress: Map<string, StageProgressLike & { bestScore?: number; bestAltitudeM?: number }>;
+  stats: PlayerStats;
+  ts: TitleStats;
+  totalFlights: number;
+  unachieved: Set<string>;
+}
+
+/**
+ * Fold the current flight into the saved snapshot. Flags (conquest,
+ * medals, best rank) are idempotent, so if the snapshot already
+ * includes this flight nothing is suggested twice; cumulative counters
+ * might double-count in that rare case, which only ever skips a hint,
+ * never points at something already earned.
+ */
+function effectivePostgame(input: AdviceInput): EffectivePostgame | null {
+  const pg = input.postgame;
+  if (!pg) return null;
+  const progress = new Map<string, StageProgressLike & { bestScore?: number; bestAltitudeM?: number }>();
+  for (const st of pg.stages) {
+    const row = pg.progress.find((p) => p.stageId === st.id);
+    progress.set(st.id, {
+      stageId: st.id,
+      missionCleared: row?.missionCleared ?? false,
+      medalClean: row?.medalClean ?? false,
+      medalThrifty: row?.medalThrifty ?? false,
+      bestRankPoints: row?.bestRankPoints ?? 0,
+      bestScore: row?.bestScore ?? 0,
+      bestAltitudeM: row?.bestAltitudeM ?? 0,
+    });
+  }
+  const stats: PlayerStats = {
+    ...pg.stats,
+    partsUsed: [...pg.stats.partsUsed],
+    totalExplosions: pg.stats.totalExplosions + input.explosions,
+    maxRotations: Math.max(pg.stats.maxRotations, input.rotations),
+    dailyDoneCount: pg.stats.dailyDoneCount + (pg.dailyDoneThisFlight ? 1 : 0),
+  };
+  for (const part of input.design) {
+    if (!stats.partsUsed.includes(part.partId)) stats.partsUsed.push(part.partId);
+  }
+  const ts: TitleStats = {
+    ...pg.titleStats,
+    partFlightCounts: { ...pg.titleStats.partFlightCounts },
+    partClearCounts: { ...pg.titleStats.partClearCounts },
+    partTotalCounts: { ...pg.titleStats.partTotalCounts },
+    partMaxInClear: { ...pg.titleStats.partMaxInClear },
+    stageFlightCounts: { ...pg.titleStats.stageFlightCounts },
+    stageClearCounts: { ...pg.titleStats.stageClearCounts },
+  };
+  const bump = (rec: Record<string, number>, key: string, by = 1) => {
+    rec[key] = (rec[key] ?? 0) + by;
+  };
+  const stageId = input.stage.id;
+  const target = input.stage.targetAlt;
+  bump(ts.stageFlightCounts, stageId);
+  if (input.reached) ts.reachedFlights += 1;
+  if (input.reached && !input.missionClear) ts.reachedNoMissionFlights += 1;
+  if (input.missionClear) {
+    ts.missionClearFlights += 1;
+    bump(ts.stageClearCounts, stageId);
+    if (ts.fastestClearSec === 0 || input.duration < ts.fastestClearSec) {
+      ts.fastestClearSec = input.duration;
+    }
+    const ratio = input.cost / input.stage.budget;
+    if (input.cost > 0 && (ts.cheapestClearRatio === 0 || ratio < ts.cheapestClearRatio)) {
+      ts.cheapestClearRatio = ratio;
+      ts.cheapestClearCost = input.cost;
+    }
+    if (input.detachments === 0 && input.explosions === 0) ts.cleanClearFlights += 1;
+    if (input.detachments === 0) ts.noDetachClearFlights += 1;
+    if (input.explosions === 0) ts.noExplosionClearFlights += 1;
+    const pr = progress.get(stageId);
+    if (pr) {
+      const explosionCourse = stageId === "hanabi" || stageId === "comet";
+      pr.missionCleared = true;
+      if (input.detachments === 0 && (explosionCourse || input.explosions === 0)) {
+        pr.medalClean = true;
+      }
+      if (input.cost <= input.stage.budget * 0.7) pr.medalThrifty = true;
+      pr.bestRankPoints = Math.max(pr.bestRankPoints, clearRank(input).points);
+      pr.bestScore = Math.max(pr.bestScore ?? 0, input.score);
+      pr.bestAltitudeM = Math.max(pr.bestAltitudeM ?? 0, input.maxAlt);
+    }
+  }
+  ts.totalScore += input.score;
+  ts.bestScore = Math.max(ts.bestScore, input.score);
+  ts.maxAltitudeM = Math.max(ts.maxAltitudeM, input.maxAlt);
+  ts.bestReachRatio = Math.max(ts.bestReachRatio, input.maxAlt / target);
+  ts.totalDurationSec += input.duration;
+  ts.longestFlightSec = Math.max(ts.longestFlightSec, input.duration);
+  ts.totalRotations += input.rotations;
+  ts.totalExplosions += input.explosions;
+  ts.totalDetachments += input.detachments;
+  ts.totalFaults += input.faults;
+  ts.maxDetachmentsFlight = Math.max(ts.maxDetachmentsFlight, input.detachments);
+  ts.maxExplosionsFlight = Math.max(ts.maxExplosionsFlight, input.explosions);
+  ts.maxFaultsFlight = Math.max(ts.maxFaultsFlight, input.faults);
+  if (input.explosions > 0) ts.explosionFlights += 1;
+  if (input.explosions >= 3) ts.multiExplosionFlights += 1;
+  if (input.detachments > 0) ts.detachFlights += 1;
+  if (input.faults > 0) ts.faultFlights += 1;
+  if (input.detachments === 0 && input.explosions === 0 && input.maxAlt >= 100) ts.cleanFlights += 1;
+  if (input.maxAlt < 100) ts.lowFlights += 1;
+  if (input.maxAlt < 25) ts.groundFlights += 1;
+  if (!input.reached && input.maxAlt / target >= 0.9) ts.nearMissFlights += 1;
+  if (input.explosions >= 1 && input.detachments >= 3 && input.faults >= 1) ts.chaosFlights += 1;
+  if (!input.missionClear && input.duration >= 75) ts.longNoClearFlights += 1;
+  ts.maxDesignCost = Math.max(ts.maxDesignCost, input.cost);
+  ts.maxSpeed = Math.max(ts.maxSpeed, input.maxSpeed ?? 0);
+  ts.maxDownSpeed = Math.max(ts.maxDownSpeed, input.maxDownSpeed ?? 0);
+  ts.maxLateral = Math.max(ts.maxLateral, input.maxLateral ?? 0);
+  const tilt = input.finishTiltDeg ?? 0;
+  if (input.maxAlt >= 500 && tilt >= 70 && tilt <= 110) ts.sidewaysFinishes += 1;
+  if (input.maxAlt >= 500 && tilt >= 150) ts.upsideDownFinishes += 1;
+  const firstBoom = input.firstExplosionSec ?? -1;
+  if (firstBoom >= 0 && firstBoom <= 3) ts.instantExplosionFlights += 1;
+  ts.maxDesignParts = Math.max(ts.maxDesignParts, input.design.length);
+  if (input.missionClear && input.design.length > 0) {
+    ts.minClearDesignParts = ts.minClearDesignParts === 0
+      ? input.design.length
+      : Math.min(ts.minClearDesignParts, input.design.length);
+  }
+  const inFlight = new Map<string, number>();
+  for (const part of input.design) {
+    bump(ts.partTotalCounts, part.partId);
+    inFlight.set(part.partId, (inFlight.get(part.partId) ?? 0) + 1);
+  }
+  for (const [partId, count] of inFlight) {
+    bump(ts.partFlightCounts, partId);
+    if (input.missionClear) {
+      bump(ts.partClearCounts, partId);
+      ts.partMaxInClear[partId] = Math.max(ts.partMaxInClear[partId] ?? 0, count);
+    }
+  }
+  const thrustParts = new Set(["engine", "booster", "fan", "firework", "propeller"]);
+  if (inFlight.has("cat")) {
+    ts.catFlights += 1;
+    if (input.missionClear) ts.catClearFlights += 1;
+  } else if (input.missionClear) {
+    ts.noCatClearFlights += 1;
+  }
+  if (input.missionClear
+    && input.design.some((p) => thrustParts.has(p.partId) && (p.dir === 1 || p.dir === 3))) {
+    ts.sidewaysThrustClearFlights += 1;
+  }
+  if (input.design.some((p) => thrustParts.has(p.partId) && p.dir === 2)) {
+    ts.downwardThrustFlights += 1;
+  }
+  if (input.missionClear && input.design.length > 0
+    && !input.design.some((p) => thrustParts.has(p.partId))) {
+    ts.noEngineClearFlights += 1;
+  }
+  ts.distinctStagesFlown = Object.keys(ts.stageFlightCounts).length;
+  // Reached/cleared stage sets only grow; keep the saved counts as a floor.
+  ts.distinctStagesMissionCleared = Math.max(
+    ts.distinctStagesMissionCleared,
+    Object.keys(ts.stageClearCounts).length,
+  );
+  const totalFlights = pg.totalFlights + 1;
+  const titles = titlesFor(stats, [...progress.values()], totalFlights, pg.stages, ts);
+  const allCleared = pg.stages.length >= 15 && pg.stages.every((st) =>
+    (progress.get(st.id)?.missionCleared ?? false)
+    || (ts.stageClearCounts[st.id] ?? 0) > 0);
+  return {
+    allCleared, progress, stats, ts, totalFlights,
+    unachieved: new Set(titles.filter((t) => !t.achieved).map((t) => t.id)),
+  };
+}
+
+function postgameGoals(input: AdviceInput, eff: EffectivePostgame): PostGoal[] {
+  const pg = input.postgame!;
+  const { ts, stats } = eff;
+  const goals: PostGoal[] = [];
+  const push = (goal: PostGoal) => {
+    const existing = goals.findIndex((g) => g.target === goal.target);
+    if (existing >= 0) {
+      if (goal.score > goals[existing]!.score) goals[existing] = goal;
+      return;
+    }
+    goals.push(goal);
+  };
+  const stageOf = (id: string) => pg.stages.find((s) => s.id === id) ?? input.stage;
+  const label = (st: StageDef) => `${st.emoji}${st.shortName}`;
+  const ratioScore = (cur: number, target: number, base = 38, span = 52) =>
+    base + span * Math.min(0.99, target > 0 ? Math.max(0, cur) / target : 0);
+  const left = (cur: number, target: number) => Math.max(1, Math.ceil(target - cur));
+
+  // ---- top rank / medals still missing, per course.
+  // The embedded recipe is the real one: within 70% of budget, cat
+  // aboard, no detachments (and no explosions outside the two courses
+  // that need them), at most 2 rotations — that flight is worth 83
+  // rank points, past the 82 top-rank line, and also earns both medals.
+  pg.stages.forEach((st, idx) => {
+    const pr = eff.progress.get(st.id);
+    if (!pr) return;
+    const ease = (pg.stages.length - idx) * 0.3;
+    const cap70 = Math.floor(st.budget * 0.7);
+    const tip = STAGE_TIP[st.id] ?? st.mission.hint;
+    const explosionCourse = st.id === "hanabi" || st.id === "comet";
+    const cleanCond = explosionCourse ? "脱落0回" : "脱落・爆発0回";
+    if (pr.bestRankPoints < 82) {
+      push({
+        target: `rank-${st.id}`,
+        groups: [`course-${st.id}`, "budget"],
+        score: 62 + pr.bestRankPoints * 0.35 + ease,
+        exp: [
+          `${label(st)}を${cap70}円以内・ねこ搭乗・${cleanCond}・回転2回以下で制覇できるか測ってみて。${tip}`,
+          `実験：${label(st)}の設計を${cap70}円まで削り、ボルトで固めて無傷・安定で制覇。${tip}`,
+        ],
+        chal: [
+          `${label(st)}を${cap70}円ぽっきりで、ねこを乗せて${cleanCond}・回転2回以下で制覇してにゃ。理由は聞くにゃ`,
+          `ねこを乗せて${label(st)}を${cap70}円以内で制覇にゃ。壊すのも回りすぎも禁止にゃ`,
+        ],
+      });
+    }
+    if (!pr.medalClean) {
+      push({
+        target: `clean-${st.id}`,
+        groups: [`course-${st.id}`],
+        score: 68 + pr.bestRankPoints * 0.2 + ease,
+        exp: [
+          `${label(st)}を${cleanCond}で制覇する実験。接続部にボルトを増やし、${tip}`,
+          `実験：${label(st)}を${cleanCond}で制覇。ボルト多め・左右対称で、${tip}`,
+        ],
+        chal: [
+          `${label(st)}から無傷で帰ってきてにゃ。${cleanCond}で制覇したらプリンをあげるにゃ`,
+          `${label(st)}を${cleanCond}で制覇してにゃ。ボルトは多めが正義にゃ`,
+        ],
+      });
+    }
+    if (!pr.medalThrifty) {
+      push({
+        target: `thrifty-${st.id}`,
+        groups: [`course-${st.id}`, "budget"],
+        score: 66 + pr.bestRankPoints * 0.2 + ease,
+        exp: [
+          `${label(st)}を予算70%の${cap70}円以内で制覇できるか試してみて。重い物と余分な翼を削り、${tip}`,
+          `実験：${label(st)}の設計から${Math.max(10, st.budget - cap70)}円分を削って制覇。${tip}`,
+        ],
+        chal: [
+          `${label(st)}は${cap70}円以内で制覇にゃ。浮いたお金でちゅーるを買うにゃ`,
+          `安く${label(st)}を制覇してにゃ。${cap70}円を超えたら負けにゃ`,
+        ],
+      });
+    }
+  });
+
+  // ---- today's daily challenge, while it is still open.
+  if (pg.dailyLabel && !pg.dailyDoneToday) {
+    push({
+      target: "daily-today",
+      groups: ["daily"],
+      score: 88,
+      exp: [
+        `今日の日替わり「${pg.dailyLabel}」を実験として片付けてみて。いつもの設計のどこを変えれば届くか測るのが面白いよ`,
+      ],
+      chal: [
+        `今日の課題は「${pg.dailyLabel}」にゃ。日付が変わる前にやるにゃ`,
+      ],
+    });
+  }
+
+  // ---- unachieved titles, nearest first. Thresholds mirror replay.ts.
+  const title = (
+    id: string, score: number, exp: string[], chal: string[], groups: string[] = [],
+  ) => {
+    if (!eff.unachieved.has(id)) return;
+    push({ target: `title-${id}`, groups: [`title-${id}`, ...groups], score, exp, chal });
+  };
+  const cumulative = (
+    id: string, cur: number, target: number, exp: string[], chal: string[], bonus = 0,
+  ) => title(id, ratioScore(cur, target) + bonus, exp, chal);
+  const boomTotal = Math.max(stats.totalExplosions, ts.totalExplosions);
+  const partFlights = (id: string) => ts.partFlightCounts[id] ?? 0;
+  const partClears = (id: string) => ts.partClearCounts[id] ?? 0;
+
+  // Flight / clear / cumulative counters.
+  for (const [id, target] of [["flights-10", 10], ["flights-25", 25], ["flights-50", 50], ["flights-100", 100], ["flights-200", 200]] as const) {
+    cumulative(id, eff.totalFlights, target,
+      [`あと${left(eff.totalFlights, target)}回飛ぶ間に、毎回1パーツだけ替えて違いを測る実験をしてみて`],
+      [`あと${left(eff.totalFlights, target)}回飛んでにゃ。ねこは毎回乗るにゃ`]);
+  }
+  for (const [id, target] of [["clears-10", 10], ["clears-25", 25], ["clears-50", 50]] as const) {
+    cumulative(id, ts.missionClearFlights, target,
+      [`得意コースを周回して、あと${left(ts.missionClearFlights, target)}回制覇する実験。毎回少しずつ安くしてみて`],
+      [`あと${left(ts.missionClearFlights, target)}回制覇してにゃ。得意な星で稼ぐにゃ`]);
+  }
+  for (const [id, target] of [["boom-10", 10], ["boom-king", 50], ["boom-emperor", 150], ["boom-300", 300]] as const) {
+    cumulative(id, boomTotal, target,
+      [`花火・ダイナマイト多めの設計で、あと${left(boomTotal, target)}回のドカンを集める実験。段をずらすと連鎖するよ`],
+      [`あと${left(boomTotal, target)}回ドカンしてにゃ。耳栓は用意したにゃ`]);
+  }
+  for (const [id, target] of [["detach-total-25", 25], ["detach-total-100", 100]] as const) {
+    cumulative(id, ts.totalDetachments, target,
+      [`ボルトなし・バネ接続の設計で、あと${left(ts.totalDetachments, target)}回の脱落を集める実験`],
+      [`あと${left(ts.totalDetachments, target)}回ちぎれてにゃ。軽量化って言うにゃ`]);
+  }
+  for (const [id, target] of [["fault-total-10", 10], ["fault-total-50", 50]] as const) {
+    cumulative(id, ts.totalFaults, target,
+      [`ねこ搭乗で扇風機・エンジン多め、長く飛ぶ設計で故障イベントをあと${left(ts.totalFaults, target)}回集める実験`],
+      [`故障をあと${left(ts.totalFaults, target)}回起こしてにゃ。ねこのボタン押しも手伝うにゃ`]);
+  }
+  cumulative("spin-total-100", ts.totalRotations, 100,
+    [`横向きエンジンで回転を稼ぎ、累計100回転まであと${left(ts.totalRotations, 100)}回転を集める実験`],
+    [`あと${left(ts.totalRotations, 100)}回転してにゃ。目が回るのはねこの仕事にゃ`]);
+  cumulative("total-score-500000", ts.totalScore, 500_000,
+    [`制覇に回転・爆発・脱落を盛って、累計スコアをあと${fmt(left(ts.totalScore, 500_000))}点伸ばす実験`],
+    [`スコアをあと${fmt(left(ts.totalScore, 500_000))}点稼いでにゃ。盛れるだけ盛るにゃ`]);
+  cumulative("total-time-3600", ts.totalDurationSec, 3600,
+    [`タイタンや地球帰還で長く漂い、累計飛行時間をあと${fmt(left(ts.totalDurationSec, 3600))}秒伸ばす実験`],
+    [`あと${fmt(left(ts.totalDurationSec, 3600))}秒、空にいてにゃ。昼寝しながら待つにゃ`]);
+  for (const [id, target] of [["cat-flight-10", 10], ["cat-flight-50", 50]] as const) {
+    cumulative(id, ts.catFlights, target,
+      [`ねこ搭乗のまま、あと${left(ts.catFlights, target)}回飛んで感想の違いを集める実験`],
+      [`ねこを乗せてあと${left(ts.catFlights, target)}回飛んでにゃ。定員はねこにゃ`]);
+  }
+  for (const [id, target] of [["cat-clear-1", 1], ["cat-clear-10", 10]] as const) {
+    cumulative(id, ts.catClearFlights, target,
+      [`ねこ搭乗で制覇をあと${left(ts.catClearFlights, target)}回。冥王星や地球帰還はねこ必須で一石二鳥だよ`],
+      [`ねこと一緒にあと${left(ts.catClearFlights, target)}回制覇してにゃ。船長はねこにゃ`], 6);
+  }
+  title("no-cat-clear", 72,
+    [`ねこなしで月を制覇する実験。爆発物なし・左右対称で団子を守ってみて`],
+    [`ねこなしで月を制覇してにゃ。…寂しいけど認めるにゃ`]);
+  for (const [id, target] of [["clean-clear-1", 1], ["clean-clear-10", 10]] as const) {
+    cumulative(id, ts.cleanClearFlights, target,
+      [`脱落・爆発なしの制覇をあと${left(ts.cleanClearFlights, target)}回。ボルト多めで月や火星を周回する実験`],
+      [`無傷で制覇をあと${left(ts.cleanClearFlights, target)}回にゃ。壊したらプリン没収にゃ`], 4);
+  }
+  cumulative("no-detach-clear-10", ts.noDetachClearFlights, 10,
+    [`脱落なし制覇をあと${left(ts.noDetachClearFlights, 10)}回。接続部をボルトで固める実験`],
+    [`ちぎれずに制覇をあと${left(ts.noDetachClearFlights, 10)}回にゃ`], 4);
+  cumulative("no-boom-clear-10", ts.noExplosionClearFlights, 10,
+    [`爆発なし制覇をあと${left(ts.noExplosionClearFlights, 10)}回。花火・ダイナマイトを外す実験`],
+    [`静かに制覇をあと${left(ts.noExplosionClearFlights, 10)}回にゃ。ドカン禁止にゃ`], 4);
+
+  // Single-flight feats.
+  for (const [id, target] of [["score-10000", 10_000], ["score-25000", 25_000]] as const) {
+    title(id, ratioScore(ts.bestScore, target, 44, 46),
+      [`冥王星や土星で制覇に回転・爆発・脱落を盛り、1飛行${fmt(target)}点超えを狙う実験（今のベスト${fmt(ts.bestScore)}点）`],
+      [`1飛行で${fmt(target)}点超えてにゃ。回して壊して盛るにゃ`]);
+  }
+  for (const [id, target] of [["altitude-30000", 30_000], ["altitude-58000", 58_000]] as const) {
+    title(id, ratioScore(ts.maxAltitudeM, target, 44, 46),
+      [`冥王星コースでタンク多め・軽量化し、最高高度${fmt(target)}m超えを測る実験`],
+      [`${fmt(target)}mより高く行ってにゃ。星に手が届くにゃ`]);
+  }
+  title("long-flight", ratioScore(ts.longestFlightSec, 90, 44, 46),
+    [`タイタン観測帯で風船・扇風機で漂い、1飛行90秒以上を狙う実験（最長${Math.round(ts.longestFlightSec)}秒）`],
+    [`90秒以上空にいてにゃ。パラシュートでゆっくり帰るのもありにゃ`]);
+  title("fast-clear-30", 66,
+    [`月をブースター多め・軽量設計で30秒以内に制覇する実験。爆発物は外して団子を守って`],
+    [`30秒以内に制覇してにゃ。速達便にゃ`]);
+  for (const [id, target] of [["spin-3", 3], ["spin-king", 10], ["spin-god", 25], ["spin-50", 50]] as const) {
+    title(id, ratioScore(stats.maxRotations, target, 44, 46),
+      [`左右のエンジンを逆向き横向きにしてトルクを作り、タイタンで長く回って1飛行${target}回転を狙う実験（最大${stats.maxRotations.toFixed(1)}回転）`],
+      [`1飛行で${target}回転してにゃ。洗濯機みたいに回るにゃ`]);
+  }
+  for (const [id, target] of [["boom-flight-3", 3], ["boom-flight-6", 6]] as const) {
+    title(id, ratioScore(ts.maxExplosionsFlight, target, 44, 46),
+      [`花火・ダイナマイトを合計${target + 2}個、段をずらして置き、1飛行で${target}回爆発させる実験`],
+      [`1飛行で${target}回ドカンしてにゃ。連鎖が芸術にゃ`]);
+  }
+  for (const [id, target] of [["detach-flight-5", 5], ["detach-flight-10", 10]] as const) {
+    title(id, ratioScore(ts.maxDetachmentsFlight, target, 44, 46),
+      [`ボルトなしで翼・風船を多めに付け、1飛行で${target}回脱落させる実験。バネ接続だとちぎれやすいよ`],
+      [`1飛行で${target}回ちぎれてにゃ。空中分解ショーにゃ`]);
+  }
+  title("fault-flight-3", ratioScore(ts.maxFaultsFlight, 3, 44, 46),
+    [`ねこ搭乗で扇風機・エンジン多め、タイタンで長く飛んで1飛行3回故障を狙う実験`],
+    [`1飛行で3回故障してにゃ。ねこがボタンを押すにゃ`]);
+  for (const [id, target] of [["speed-250", 250], ["speed-450", 450], ["speed-650", 650]] as const) {
+    title(id, ratioScore(ts.maxSpeed, target, 44, 46),
+      [`冥王星や海王星でブースター+エンジンの軽量設計にし、最高速度${target}m/sを狙う実験（今${fmt(ts.maxSpeed)}m/s）`],
+      [`${target}m/sで飛んでにゃ。ほっぺが引っ張られるにゃ`]);
+  }
+  for (const [id, target] of [["lateral-8000", 8000], ["lateral-15000", 15_000]] as const) {
+    title(id, ratioScore(ts.maxLateral, target, 44, 46),
+      [`海王星で横向きエンジンを付けて大きく流され、横移動${fmt(target)}mを狙う実験（今${fmt(ts.maxLateral)}m）`],
+      [`横に${fmt(target)}m流されてにゃ。風乗りねこにゃ`]);
+  }
+  title("sideways-finish", 60,
+    [`高く飛んで、横向き推力で傾けたまま500m以上で横向き（傾き70〜110度）終了する実験`],
+    [`500m以上飛んで横向き（傾き70〜110度）のまま終わってにゃ。寝転がって帰るにゃ`]);
+  title("upside-down-finish", 60,
+    [`高く飛んで回転させ、500m以上で逆さま（傾き150度以上）のまま終了する実験`],
+    [`500m以上飛んで逆さま（傾き150度以上）のまま終わってにゃ。世界が反対にゃ`]);
+  title("dive-200", ratioScore(ts.maxDownSpeed, 200, 44, 46),
+    [`冥王星で高く上がり、パラシュートなしで真っ逆さまに落ちて落下速度200m/sを狙う実験`],
+    [`200m/sで落ちてにゃ。ねこは高い所からでも平気にゃ`]);
+
+  // Thrift / design feats.
+  const cheapestPct = ts.cheapestClearRatio > 0 ? Math.round(ts.cheapestClearRatio * 100) : null;
+  for (const [id, pct, stageId] of [
+    ["cheap-clear-70", 70, "titan"], ["cheap-clear-50", 50, "europa"],
+    ["cheap-clear-35", 35, "earthreturn"],
+  ] as const) {
+    const st = stageOf(stageId);
+    const cap = Math.floor(st.budget * pct / 100);
+    const score = cheapestPct !== null
+      ? 50 + 38 * Math.min(0.99, pct / Math.max(cheapestPct, pct + 1))
+      : 58;
+    title(id, score,
+      [`${label(st)}を予算${pct}%の${cap}円以内で制覇する実験。${STAGE_TIP[st.id]}${cheapestPct !== null ? `（今の最安制覇は予算${cheapestPct}%）` : ""}`],
+      [`${label(st)}を${cap}円以内で制覇してにゃ。安さは正義にゃ`], ["budget"]);
+  }
+  title("small-clear", ts.minClearDesignParts > 0
+    ? ratioScore(8, ts.minClearDesignParts, 44, 46) : 58,
+    [`月を8パーツ以内で制覇する実験。エンジン・タンク・翼・ノーズだけの最小構成を試してみて${ts.minClearDesignParts > 0 ? `（今の最小制覇${ts.minClearDesignParts}パーツ）` : ""}`],
+    [`8パーツ以内で制覇してにゃ。ミニマリストにゃ`]);
+  title("big-design", ratioScore(ts.maxDesignParts, 35, 44, 46),
+    [`冥王星で35パーツ以上の設計で飛ぶ実験。ボルト・翼・風船など安いパーツで埋めてみて（今の最大${ts.maxDesignParts}パーツ）`],
+    [`35パーツ以上積んで飛んでにゃ。巨大建造物にゃ`]);
+  title("expensive-design", ratioScore(ts.maxDesignCost, 400, 44, 46),
+    [`冥王星でエンジン・タンク多めの400円以上の設計で飛ぶ実験（今の最高${ts.maxDesignCost}円）`],
+    [`400円以上の豪華な機体で飛んでにゃ。金ぴかにゃ`]);
+  title("sideways-thrust-clear", 70,
+    [`横向きプロペラやエンジンを積んだまま小惑星帯を制覇する実験。横移動の微調整に使ってみて`],
+    [`横向き推力を1個積んで小惑星帯を制覇してにゃ。カニ歩きにゃ`]);
+  title("no-engine-clear", 42,
+    [`推力パーツなし（エンジン・ブースター・扇風機・プロペラ・花火なし）、風船と下段ダイナマイトの追い風とバネだけで月を制覇できるか試す実験`],
+    [`エンジンなしで制覇してにゃ。風船とドカンで月まで行くにゃ`]);
+  title("downward-thrust", 68,
+    [`エンジン1個を下向き（↓）に積んで飛ぶ実験。残りの推力で上向きを保てるか測ってみて`],
+    [`下向きエンジンを1個積んで飛んでにゃ。逆噴射の夢にゃ`]);
+  title("balloon-fleet", 68,
+    [`風船を5個以上積んでタイタンを制覇する実験。浮力で観測帯を漂い、割れた後の推力も残して`],
+    [`風船5個以上で制覇してにゃ。風船艦隊にゃ`]);
+
+  // Part love: kinds not yet flown, parts not yet carried to a clear,
+  // and per-part flight/clear counts.
+  const usedKinds = new Set([...stats.partsUsed, ...Object.keys(ts.partFlightCounts)]);
+  const missingKinds = PARTS.filter((p) => !usedKinds.has(p.id));
+  if (missingKinds.length > 0) {
+    const names = missingKinds.slice(0, 3).map((p) => `${p.emoji}${p.name}`).join("・");
+    const score = missingKinds.length <= 3 ? 82 : 64;
+    title("all-parts", score,
+      [`まだ飛んでいない${names}${missingKinds.length > 3 ? `など${missingKinds.length}種` : ""}を積んで飛ぶ実験。1飛行に1種ずつ試してみて`],
+      [`${names}を積んで飛んでにゃ。使ったことないパーツは宝物にゃ`]);
+    title("parts-15-kinds", score - 4,
+      [`まだ飛んでいない${names}を積んで飛ぶ実験。使用パーツの種類を増やしてみて`],
+      [`${names}で飛んでにゃ。新しいパーツは楽しいにゃ`]);
+  }
+  for (const part of PARTS) {
+    const affinity = PART_COURSE[part.id];
+    if (!affinity) continue;
+    const st = stageOf(affinity.stage);
+    title(`part-clear-${part.id}`, 80,
+      [`${label(st)}に${part.emoji}${part.name}を1個積んで制覇する実験。${affinity.tip}`],
+      [`${part.emoji}${part.name}を1個連れて${label(st)}を制覇してにゃ。置いて帰ったら怒るにゃ`]);
+  }
+  for (const [id, partId, target] of [
+    ["firework-lover", "firework", 20], ["duck-lover", "duck", 20],
+    ["spring-lover", "spring", 20], ["melon-lover", "melon", 10],
+    ["wheel-lover", "wheel", 10],
+  ] as const) {
+    const part = PART_BY_ID.get(partId)!;
+    cumulative(id, partFlights(partId), target,
+      [`${part.emoji}${part.name}を積んで、あと${left(partFlights(partId), target)}回飛ぶ実験`],
+      [`${part.emoji}${part.name}とあと${left(partFlights(partId), target)}回飛んでにゃ`]);
+  }
+  for (const [id, partId, target] of [
+    ["fridge-master", "fridge", 3], ["magnet-master", "magnet", 3],
+    ["parachute-master", "parachute", 3], ["propeller-master", "propeller", 5],
+    ["gyro-master", "gyro", 5],
+  ] as const) {
+    const part = PART_BY_ID.get(partId)!;
+    const affinity = PART_COURSE[partId]!;
+    const st = stageOf(affinity.stage);
+    const remaining = left(partClears(partId), target);
+    title(id, remaining === 1 ? 84 : remaining === 2 ? 74 : 64,
+      [`${part.emoji}${part.name}を積んで${label(st)}を制覇、あと${remaining}回。${affinity.tip}`],
+      [`${part.emoji}${part.name}と一緒にあと${remaining}回制覇してにゃ`]);
+  }
+  cumulative("dynamite-total-30", ts.partTotalCounts.dynamite ?? 0, 30,
+    [`ダイナマイトを多めに積んで、累計30個まであと${left(ts.partTotalCounts.dynamite ?? 0, 30)}個を集める実験`],
+    [`ダイナマイトをあと${left(ts.partTotalCounts.dynamite ?? 0, 30)}個積んでにゃ。倉庫がいっぱいにゃ`]);
+
+  // Funny failures: the cat's home turf.
+  title("low-flight", 58,
+    [`最高高度100m未満で終わる実験。重い冷蔵庫・スイカを積んで推力を弱めてみて`],
+    [`100m未満で終わってにゃ。低空飛行も芸術にゃ`]);
+  cumulative("low-flight-10", ts.lowFlights, 10,
+    [`最高高度100m未満の飛行をあと${left(ts.lowFlights, 10)}回。重くて弱い設計の実験`],
+    [`低空飛行をあと${left(ts.lowFlights, 10)}回にゃ。地面が近いのは安心にゃ`]);
+  title("ground-flight", 58,
+    [`最高高度25m未満で終わる実験。下向き推力や重い荷物で地面と仲良くしてみて`],
+    [`25m未満で終わってにゃ。屋根より低いにゃ`]);
+  cumulative("ground-flight-5", ts.groundFlights, 5,
+    [`最高高度25m未満の飛行をあと${left(ts.groundFlights, 5)}回集める実験`],
+    [`地面と仲良しをあと${left(ts.groundFlights, 5)}回にゃ`]);
+  title("near-miss", 56,
+    [`月まであと少し、目標の90%以上まで行って届かない設計を測る実験。燃料を少しだけ減らしてみて`],
+    [`月まであと一歩で引き返してにゃ。惜しいのが一番悔しいにゃ`]);
+  cumulative("near-miss-5", ts.nearMissFlights, 5,
+    [`目標の90%以上で届かない飛行をあと${left(ts.nearMissFlights, 5)}回。燃料の微調整実験`],
+    [`惜しい飛行をあと${left(ts.nearMissFlights, 5)}回にゃ`]);
+  title("reached-no-mission", 60,
+    [`花火を積んで月に到達する実験。団子は崩れても、到達だけは果たしてみて`],
+    [`到達したのに条件未達、をやってにゃ。花火で団子を崩すにゃ`]);
+  cumulative("reached-no-mission-10", ts.reachedNoMissionFlights, 10,
+    [`到達しても条件未達、をあと${left(ts.reachedNoMissionFlights, 10)}回。条件を1つだけ外す設計の実験`],
+    [`到達・未制覇をあと${left(ts.reachedNoMissionFlights, 10)}回にゃ`]);
+  title("instant-boom", 64,
+    [`ダイナマイトを一番下の段に置く実験。導火線が最短で、発射3秒以内に弾けるはず`],
+    [`発射3秒以内にドカンしてにゃ。即ドカンにゃ`]);
+  title("chaos-flight", 62,
+    [`ねこ搭乗・ダイナマイト入り・ボルトなしバネ接続で、爆発と脱落3回以上と故障を全部起こす実験`],
+    [`大混乱ショーをやってにゃ。爆発も脱落も故障も全部にゃ`]);
+  title("long-no-clear", 58,
+    [`タイタンで風船・扇風機で漂い、75秒以上飛んで制覇しない実験。観測帯の外でゆっくりしてみて`],
+    [`75秒以上のんびり飛んで、制覇はしないにゃ。昼寝飛行にゃ`]);
+  cumulative("multi-boom-10", ts.multiExplosionFlights, 10,
+    [`3回以上爆発する飛行をあと${left(ts.multiExplosionFlights, 10)}回。花火・ダイナマイトを段ずらしで積む実験`],
+    [`ドカン3回以上の飛行をあと${left(ts.multiExplosionFlights, 10)}回にゃ`]);
+
+  // ---- fallbacks: replay feats, so there is always something real
+  // to suggest even when every title, medal and top rank is done.
+  const cur = eff.progress.get(input.stage.id);
+  const bestScore = Math.max(cur?.bestScore ?? 0, input.score);
+  const scoreTarget = Math.ceil((bestScore + 1000) / 500) * 500;
+  push({
+    target: "fallback-best-score", groups: ["fallback-score"], score: 28,
+    exp: [`${label(input.stage)}で回転・爆発・脱落を盛り、自己ベスト超えの${fmt(scoreTarget)}点を狙う実験`],
+    chal: [`${label(input.stage)}で${fmt(scoreTarget)}点超えてにゃ。盛れるだけ盛るにゃ`],
+  });
+  push({
+    target: "fallback-pluto-replay", groups: ["fallback-clean", "budget"], score: 26,
+    exp: [`冥王星を399円以内・ねこ搭乗・脱落爆発0回・回転2回以下で再現する実験。ボルトで固めて惰性でそっと`],
+    chal: [`冥王星を399円以内で無傷で制覇してにゃ。手紙は丁寧に届けるにゃ`],
+  });
+  push({
+    target: "fallback-spin-reach", groups: ["fallback-spin"], score: 24,
+    exp: [`タイタンで左右エンジンを逆向き横向きにし、回転10回以上しながら到達する実験`],
+    chal: [`10回転以上しながら到達してにゃ。目が回っても届くにゃ`],
+  });
+  push({
+    target: "fallback-cheap-clean", groups: ["fallback-budget", "budget"], score: 25,
+    exp: [`月を98円以内・脱落爆発0回・回転1.5回以下で制覇する実験。削れるパーツを探してみて`],
+    chal: [`月を98円以内で無傷で制覇してにゃ。団子も財布も守るにゃ`],
+  });
+  return goals;
+}
+
+/**
+ * Pick one goal: near the top score, avoiding recently shown targets
+ * and (for the second slot) the first slot's target and groups, with
+ * relaxation tiers so a short remaining list never goes blank.
+ */
+function pickPostGoal(
+  goals: PostGoal[], seed: number,
+  avoid: string[], excludeTargets: Set<string>, excludeGroups: Set<string>,
+): PostGoal | null {
+  if (goals.length === 0) return null;
+  const sorted = [...goals].sort((a, b) =>
+    b.score - a.score || a.target.localeCompare(b.target));
+  const recent = (g: PostGoal) =>
+    avoid.includes(`post-exp-${g.target}`) || avoid.includes(`post-chal-${g.target}`);
+  const tiers = [
+    sorted.filter((g) => !recent(g) && !excludeTargets.has(g.target)
+      && !g.groups.some((gr) => excludeGroups.has(gr))),
+    sorted.filter((g) => !recent(g) && !excludeTargets.has(g.target)),
+    sorted.filter((g) => !excludeTargets.has(g.target)),
+    sorted,
+  ];
+  const tier = tiers.find((t) => t.length > 0) ?? sorted;
+  const top = tier[0]!.score;
+  const pool = tier.filter((g) => g.score >= top - 18).slice(0, 8);
+  return pool[Math.abs(seed) % pool.length] ?? tier[0]!;
 }
 
 export function buildAdvice(input: AdviceInput, avoidIds: string[] = []): Advice[] {
@@ -450,6 +1120,36 @@ export function buildAdvice(input: AdviceInput, avoidIds: string[] = []): Advice
       label: input.reached ? "次の目標" : "本命の改善",
       text: pickVariant(mainPick, seed),
     });
+  }
+  // After the full clear, experiment + challenge quietly aim at real
+  // unfinished goals (different targets, recently shown ones avoided);
+  // before that they stay the conventional playful suggestions.
+  const eff = effectivePostgame(input);
+  if (eff?.allCleared) {
+    const goals = postgameGoals(input, eff);
+    const expGoal = pickPostGoal(goals, seed * 3 + 1, avoidIds, new Set(), new Set());
+    if (expGoal) {
+      out.push({
+        id: `post-exp-${expGoal.target}`, kind: "experiment", icon: "🧪",
+        label: "実験してみる案",
+        text: pickVariant(
+          { id: expGoal.target, priority: 0, variants: expGoal.exp }, seed * 3 + 1),
+      });
+    }
+    const chalGoal = pickPostGoal(
+      goals, seed * 7 + 2, avoidIds,
+      new Set(expGoal ? [expGoal.target] : []),
+      new Set(expGoal ? expGoal.groups : []),
+    );
+    if (chalGoal) {
+      out.push({
+        id: `post-chal-${chalGoal.target}`, kind: "challenge", icon: "😼",
+        label: "ねこの無茶振り",
+        text: pickVariant(
+          { id: chalGoal.target, priority: 0, variants: chalGoal.chal }, seed * 7 + 2),
+      });
+    }
+    return out;
   }
   const expPick = choose(experiments, seed * 3 + 1, avoidIds);
   if (expPick) {
