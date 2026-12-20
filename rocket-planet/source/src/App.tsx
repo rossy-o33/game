@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { OneScreen } from "./OneScreen";
 import { api, resetAllData, type ApiResponse } from "./api";
 import {
-ALL_STAGES, COLS, EXTRA_STAGES, MISSION, PALETTE_PARTS, PARTS, PART_BY_ID, PRESETS, ROWS, STAGES,
+ALL_STAGES, COLS, EXTRA_STAGES, MISSION, PARTS, PART_BY_ID, PRESETS, ROWS, STAGES,
 countdownLabel, createFlight, designBalance, designCost, designMass, designThrust,
 drawFlight, finishFlight, flightScore, flightTitle, missionChecks, radarState, randomDesign, stageById,
 presetDesign, stageIndex, stepFlight,
@@ -37,6 +37,20 @@ const PILOT_RECENT_KEY = "rocket-pilot-recent-v1";
 
 function fmt(n: number): string {
   return Math.round(n).toLocaleString("ja-JP");
+}
+
+/**
+ * Font size for a HUD number that must never be ellipsised: shrink a
+ * little as digits pile up (e.g. altitude past the target) instead of
+ * truncating. `text` is the full rendered string including its unit.
+ */
+function hudFontSize(text: string, base: number): number {
+  const len = text.length;
+  if (len <= 7) return base;
+  if (len === 8) return base - 2;
+  if (len === 9) return base - 3.5;
+  if (len === 10) return base - 5;
+  return Math.max(11, base - 6.5);
 }
 
 function loadDesign(): PlacedPart[] {
@@ -85,10 +99,18 @@ function MiniDesign({ design }: { design: PlacedPart[] }) {
             title={d ? `${d.name}${d.directional ? `（${DIR_NAMES[p!.dir]}）` : ""}` : undefined}
           >
             {d ? (
-              <span style={d.directional && p!.dir !== 0
-                ? { display: "inline-block", transform: `rotate(${p!.dir * 90}deg)` }
-                : undefined}>{d.emoji}</span>
-            ) : ""}
+              <span
+                style={
+                  d.directional && p!.dir !== 0
+                    ? { display: "inline-block", transform: `rotate(${p!.dir * 90}deg)` }
+                    : undefined
+                }
+              >
+                {d.emoji}
+              </span>
+            ) : (
+              ""
+            )}
           </div>
         );
       })}
@@ -523,7 +545,7 @@ export function App() {
           speed: flight.heroSpeed,
           phase: flight.phase,
           countdown: countdownLabel(flight),
-          events: flight.events.slice(-2),
+          events: flight.events.slice(-4),
           pilotText: flight.pilotText,
           pilotMood: flight.pilotMood,
           pilotSeq: flight.pilotSeq,
@@ -980,9 +1002,15 @@ export function App() {
                         lineHeight: 1,
                       }}
                     >
-                      <span style={d.directional && p.dir !== 0
-                        ? { display: "inline-block", transform: `rotate(${p.dir * 90}deg)` }
-                        : undefined}>{d.emoji}</span>
+                      <span
+                        style={
+                          d.directional && p.dir !== 0
+                            ? { display: "inline-block", transform: `rotate(${p.dir * 90}deg)` }
+                            : undefined
+                        }
+                      >
+                        {d.emoji}
+                      </span>
                       {d.directional && (
                         <span
                           className="absolute flex items-center justify-center rounded-full bg-[#23202b] font-extrabold text-white"
@@ -1051,9 +1079,9 @@ export function App() {
             </span>
           </div>
 
-          {/* Parts palette — most-used first, engine/tank at the left end */}
+          {/* Parts palette */}
           <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-[1px] pt-[1px]" aria-label="パーツ棚">
-            {PALETTE_PARTS.map((p) => {
+            {PARTS.map((p) => {
               const active = tool === "place" && selectedPart === p.id;
               return (
                 <button
@@ -1136,25 +1164,34 @@ export function App() {
         <>
           {/* HUD bar above the flight view — never over the rocket. */}
           <div className="flex items-stretch gap-1.5 px-3 pt-2">
-            <div className="min-w-0 flex-[1.25] rounded-xl bg-white/[0.08] px-2 py-1">
+            <div className="min-w-0 flex-[1.7] rounded-xl bg-white/[0.08] px-2.5 py-1">
               <div className="text-[10px] font-bold text-[#8fb3e8]">高度</div>
-              <div className="truncate text-[19px] font-black leading-tight tabular-nums">{fmt(hud.alt)}<span className="text-[12px]">m</span></div>
-            </div>
-            <div className="min-w-0 flex-1 rounded-xl bg-white/[0.08] px-2 py-1">
-              <div className="text-[10px] font-bold text-[#8fb3e8]">最高</div>
-              <div className="truncate text-[15px] font-black leading-tight tabular-nums">{fmt(hud.maxAlt)}m</div>
+              <div
+                className="whitespace-nowrap font-black leading-tight tabular-nums"
+                style={{ fontSize: hudFontSize(`${fmt(hud.alt)}m`, 21) }}
+              >
+                {fmt(hud.alt)}<span style={{ fontSize: hudFontSize(`${fmt(hud.alt)}m`, 21) * 0.62 }}>m</span>
+              </div>
             </div>
             <div className="min-w-0 flex-1 rounded-xl bg-white/[0.08] px-2 py-1">
               <div className="text-[10px] font-bold text-[#8fb3e8]">スコア</div>
-              <div className="truncate text-[15px] font-black leading-tight tabular-nums text-[#ffc93c]">{fmt(hud.score)}</div>
+              <div
+                className="whitespace-nowrap font-black leading-tight tabular-nums text-[#ffc93c]"
+                style={{ fontSize: hudFontSize(fmt(hud.score), 16) }}
+              >
+                {fmt(hud.score)}
+              </div>
             </div>
             <div className="min-w-0 flex-1 rounded-xl bg-white/[0.08] px-2 py-1">
               <div className="text-[10px] font-bold text-[#8fb3e8]">速度</div>
               <div
-                className="truncate text-[15px] font-black leading-tight tabular-nums"
-                style={{ color: hud.speed > flightStage.speedCap * 0.64 ? "#ff8a3c" : hud.speed > flightStage.speedCap * 0.34 ? "#ffc93c" : undefined }}
+                className="whitespace-nowrap font-black leading-tight tabular-nums"
+                style={{
+                  fontSize: hudFontSize(`${fmt(hud.speed)}m/s`, 16),
+                  color: hud.speed > flightStage.speedCap * 0.64 ? "#ff8a3c" : hud.speed > flightStage.speedCap * 0.34 ? "#ffc93c" : undefined,
+                }}
               >
-                {fmt(hud.speed)}<span className="text-[10px]">m/s</span>
+                {fmt(hud.speed)}<span style={{ fontSize: hudFontSize(`${fmt(hud.speed)}m/s`, 16) * 0.66 }}>m/s</span>
               </div>
             </div>
             {!result && (
@@ -1382,59 +1419,86 @@ export function App() {
             </div>
           ) : (
             <>
-            {/* Mission checklist: live condition progress, below the flight
-                view so it never covers the rocket. */}
-            <div className="flex shrink-0 flex-wrap items-center gap-1 px-3 pt-1.5" aria-live="polite" aria-label="ミッション条件の達成状況">
-              <span className="text-[10px] font-black text-[#ffc93c]">🎯{flightStage.mission.title}</span>
-              {hud.checks.map((c) => (
-                <span
-                  key={c.id}
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-tight ${
+            {/* Mission checklist, compressed to free vertical room for
+                the log: title + reach progress on one line, condition
+                chips in a two-column grid with short label + value.
+                Below the flight view so it never covers the rocket. */}
+            <div className="shrink-0 px-3 pt-1.5" aria-live="polite" aria-label="ミッション条件の達成状況">
+              {(() => {
+                const reach = hud.checks.find((c) => c.id === "reach");
+                const conds = hud.checks.filter((c) => c.id !== "reach");
+                const chipClass = (c: MissionCheck) =>
+                  `flex min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-[3px] text-[10.5px] font-extrabold leading-tight tabular-nums ${
                     c.ok
                       ? "bg-[#2e5b26] text-[#b7f0c2]"
                       : c.settled
                         ? "bg-[#7a1f16] text-[#ffb3a7]"
                         : "bg-white/[0.10] text-[#c9d6f2]"
-                  }`}
-                >
-                  {c.ok ? "✓" : c.settled ? "✗" : "…"} {c.label}（{c.detail}）
-                </span>
-              ))}
+                  }`;
+                const chipMark = (c: MissionCheck) => (c.ok ? "✓" : c.settled ? "✗" : "…");
+                return (
+                  <>
+                    <div className="flex items-center gap-1.5">
+                      <span className="shrink-0 whitespace-nowrap text-[11px] font-black text-[#ffc93c]">
+                        🎯{flightStage.mission.title}
+                      </span>
+                      {reach && (
+                        <span className={`${chipClass(reach)} flex-1`} aria-label={`${reach.label}（${reach.detail}）`}>
+                          {chipMark(reach)} {reach.short}
+                        </span>
+                      )}
+                    </div>
+                    {conds.length > 0 && (
+                      <div className="mt-1 grid grid-cols-2 gap-1">
+                        {conds.map((c, i) => (
+                          <span
+                            key={c.id}
+                            className={`${chipClass(c)} ${conds.length % 2 === 1 && i === conds.length - 1 ? "col-span-2" : ""}`}
+                            aria-label={`${c.label}（${c.detail}）`}
+                          >
+                            {chipMark(c)} {c.short}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
-            <div className="flex shrink-0 gap-1.5 px-3 pt-1.5">
-              {/* Pilot impressions: how it feels aboard. Separate from the
-                  factual log, and below the flight view — never over it. */}
+            {/* Pilot impressions as a full-width strip: the line wraps
+                over two lines instead of being cut off. */}
+            <div className="shrink-0 px-3 pt-1.5">
               <div
-                className="flex h-[68px] min-w-0 flex-[1.15] items-start gap-1.5 overflow-hidden rounded-xl bg-[#fff8ec] px-2 py-1.5 text-[#23202b]"
+                className="flex h-[42px] items-center gap-2 overflow-hidden rounded-xl bg-[#fff8ec] px-2.5 py-1 text-[#23202b]"
                 aria-live="polite"
                 aria-label="パイロットの感想"
               >
                 <span className="shrink-0 text-[24px] leading-none" aria-hidden>{hud.pilotMood}</span>
-                <div className="min-w-0">
-                  <div className="text-[9px] font-extrabold leading-tight text-[#b3541e]">
+                <div key={hud.pilotSeq} className="pilot-pop line-clamp-2 min-w-0 text-[12.5px] font-extrabold leading-snug">
+                  <span className="mr-1.5 text-[9.5px] font-extrabold text-[#b3541e]">
                     {hud.hasCat ? "パイロットねこ" : "見学ねこ（地上）"}
-                  </div>
-                  <div key={hud.pilotSeq} className="pilot-pop line-clamp-2 text-[12.5px] font-extrabold leading-snug">
-                    {hud.pilotText}
-                  </div>
+                  </span>
+                  {hud.pilotText}
                 </div>
               </div>
-              {/* Factual event log. */}
+            </div>
+            {/* Factual event log, full width, latest four entries. */}
+            <div className="shrink-0 px-3 pt-1.5">
               <div
-                className="flex h-[68px] min-w-0 flex-1 flex-col justify-center gap-0.5 overflow-hidden rounded-xl bg-white/[0.08] px-2.5 py-1"
+                className="flex h-[92px] flex-col gap-[2px] overflow-hidden rounded-xl bg-white/[0.08] px-2.5 py-1.5"
                 aria-live="polite"
                 aria-label="実況ログ"
               >
                 <div className="text-[9px] font-extrabold leading-tight text-[#8fb3e8]">実況</div>
                 {hud.events.length === 0 ? (
-                  <div className="line-clamp-2 text-[12px] font-bold leading-snug text-[#c9d6f2]">
+                  <div className="text-[12px] font-bold leading-snug text-[#c9d6f2]">
                     発射後は完全自動。傾く・回る・ちぎれるもスコア
                   </div>
                 ) : (
                   hud.events.map((ev, i) => (
                     <div
                       key={ev.id}
-                      className={`truncate text-[12px] leading-snug ${i === hud.events.length - 1 ? "font-extrabold text-[#ffc93c]" : "font-bold text-[#c9d6f2]"}`}
+                      className={`whitespace-nowrap text-[12px] leading-[1.35] ${i === hud.events.length - 1 ? "font-extrabold text-[#ffc93c]" : "font-bold text-[#c9d6f2]"}`}
                     >
                       {ev.icon} {ev.text}
                     </div>
@@ -2136,7 +2200,7 @@ function HistoryDrawer(props: {
           )}
         </div>
         {/* OneScreen already ends above the home indicator (safe-area),
-            so only a small margin is needed here. */}
+            indicator, so only a small margin is needed here. */}
         <div aria-hidden className="h-3 shrink-0" />
       </div>
     </div>

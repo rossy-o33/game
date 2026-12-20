@@ -119,6 +119,9 @@ export interface MissionCheck {
   /** True once the outcome can no longer change (violated or achieved). */
   settled: boolean;
   detail: string;
+  /** Compact label + current value for the in-flight checklist chips,
+   * sized to fit a half-width chip without truncation. */
+  short: string;
 }
 
 
@@ -161,40 +164,33 @@ function def(p: Partial<PartDef> & Pick<PartDef, "id" | "name" | "emoji" | "cost
   };
 }
 
+// Palette order = most-used first, fixed (not re-sorted per flight).
+// Engine and fuel tank are pinned to the far left.
 export const PARTS: PartDef[] = [
-  def({ id: "nose", name: "ノーズ", emoji: "🔺", cost: 6, mass: 2, color: "#ffcf5c", desc: "先っぽ。空気抵抗が減ってまっすぐ飛びやすい", drag: 0.0004 }),
-  def({ id: "body", name: "本体", emoji: "🛢️", cost: 4, mass: 6, color: "#e8e3d8", desc: "ただの筒。つなぎ役にちょうどいい" }),
   def({ id: "engine", name: "エンジン", emoji: "🚀", cost: 20, mass: 11, color: "#f2762e", desc: "主力の推力。燃料タンクで長く燃える", thrust: 482, fuel: 9.5, directional: true, drag: 0.002 }),
+  def({ id: "tank", name: "燃料タンク", emoji: "⛽", cost: 11, mass: 9, color: "#ffd23c", desc: "エンジン全部の燃焼時間が伸びる", drag: 0.0024 }),
+  def({ id: "wing", name: "翼", emoji: "🪽", cost: 7, mass: 2, color: "#b8e6ff", desc: "姿勢を安定させる。横に付けると効く", drag: 0.005 }),
   def({ id: "booster", name: "ブースター", emoji: "🧨", cost: 16, mass: 6, color: "#e63b2e", desc: "短時間だけ爆発的な推力。暴れやすい", thrust: 820, fuel: 3.6, directional: true, drag: 0.0022 }),
   def({ id: "fan", name: "扇風機", emoji: "🌀", cost: 8, mass: 3, color: "#7ec8f7", desc: "弱いけど長く回る。ぐらぐら揺れる", thrust: 112, fuel: 20, directional: true, drag: 0.004 }),
-  def({ id: "firework", name: "花火", emoji: "🎆", cost: 7, mass: 2, color: "#ff7bac", desc: "燃えて、遅れてドカン。上段ほど遅く弾ける", thrust: 430, fuel: 2.2, directional: true, drag: 0.0012 }),
-  def({ id: "balloon", name: "風船", emoji: "🎈", cost: 6, mass: 1, color: "#ff5c8a", desc: "浮力で持ち上げる。高い所で割れるかも", lift: 82, drag: 0.01, restitution: 0.5 }),
-  def({ id: "wing", name: "翼", emoji: "🪽", cost: 7, mass: 2, color: "#b8e6ff", desc: "姿勢を安定させる。横に付けると効く", drag: 0.005 }),
-  def({ id: "tank", name: "燃料タンク", emoji: "⛽", cost: 11, mass: 9, color: "#ffd23c", desc: "エンジン全部の燃焼時間が伸びる", drag: 0.0024 }),
   def({ id: "bolt", name: "ボルト", emoji: "🔩", cost: 3, mass: 1, color: "#9aa3ad", desc: "周りの接続が頑丈になる。ちぎれ防止", drag: 0.001 }),
-  def({ id: "fridge", name: "冷蔵庫", emoji: "🧊", cost: 9, mass: 18, color: "#cfe8ef", desc: "重い。熱い帯では標本を冷やして守る", drag: 0.004, restitution: 0.08 }),
-  def({ id: "cat", name: "ねこ", emoji: "🐱", cost: 12, mass: 3, color: "#ffe3b3", desc: "搭乗員。たまに変なボタンを押す。+300点", drag: 0.0016, restitution: 0.45 }),
-  def({ id: "duck", name: "アヒル", emoji: "🦆", cost: 4, mass: 1, color: "#ffe45c", desc: "よく跳ねる。ぶつかると鳴く", drag: 0.003, restitution: 0.78 }),
-  def({ id: "spring", name: "バネ", emoji: "🪀", cost: 6, mass: 2, color: "#b7f0c2", desc: "接続がぐにゃぐにゃ伸びる。地面で大跳躍", drag: 0.002, restitution: 0.85 }),
-  def({ id: "wheel", name: "車輪", emoji: "🛞", cost: 7, mass: 3, color: "#5b5f6b", desc: "地面を転がって走る。倒れた時の保険", thrust: 0, directional: true, drag: 0.002, restitution: 0.35 }),
-  def({ id: "dynamite", name: "ダイナマイト", emoji: "💣", cost: 9, mass: 3, color: "#8a4b2a", desc: "大爆発。上段ほど導火線が長く遅い", drag: 0.0016 }),
-  def({ id: "melon", name: "スイカ", emoji: "🍉", cost: 5, mass: 8, color: "#3f9e4d", desc: "重くて、強くぶつかると割れる", drag: 0.004, restitution: 0.15 }),
-  def({ id: "parachute", name: "パラシュート", emoji: "🪂", cost: 9, mass: 2, color: "#ffb3c9", desc: "落下時に開いて速度を落とす。帰還の味方", drag: 0.006, restitution: 0.2 }),
+  def({ id: "nose", name: "ノーズ", emoji: "🔺", cost: 6, mass: 2, color: "#ffcf5c", desc: "先っぽ。空気抵抗が減ってまっすぐ飛びやすい", drag: 0.0004 }),
   def({ id: "propeller", name: "プロペラ", emoji: "🚁", cost: 12, mass: 4, color: "#a8e0e4", desc: "安定した推力。横向きで横移動の微調整に", thrust: 190, fuel: 18, directional: true, drag: 0.003 }),
+  def({ id: "balloon", name: "風船", emoji: "🎈", cost: 6, mass: 1, color: "#ff5c8a", desc: "浮力で持ち上げる。高い所で割れるかも", lift: 82, drag: 0.01, restitution: 0.5 }),
+  def({ id: "body", name: "本体", emoji: "🛢️", cost: 4, mass: 6, color: "#e8e3d8", desc: "ただの筒。つなぎ役にちょうどいい" }),
+  def({ id: "cat", name: "ねこ", emoji: "🐱", cost: 12, mass: 3, color: "#ffe3b3", desc: "搭乗員。たまに変なボタンを押す。+300点", drag: 0.0016, restitution: 0.45 }),
   def({ id: "gyro", name: "ジャイロ", emoji: "🧭", cost: 11, mass: 4, color: "#d9c7f7", desc: "回転を抑えて姿勢を安定させる", drag: 0.0016 }),
+  def({ id: "spring", name: "バネ", emoji: "🪀", cost: 6, mass: 2, color: "#b7f0c2", desc: "接続がぐにゃぐにゃ伸びる。地面で大跳躍", drag: 0.002, restitution: 0.85 }),
+  def({ id: "duck", name: "アヒル", emoji: "🦆", cost: 4, mass: 1, color: "#ffe45c", desc: "よく跳ねる。ぶつかると鳴く", drag: 0.003, restitution: 0.78 }),
+  def({ id: "dynamite", name: "ダイナマイト", emoji: "💣", cost: 9, mass: 3, color: "#8a4b2a", desc: "大爆発。上段ほど導火線が長く遅い", drag: 0.0016 }),
+  def({ id: "firework", name: "花火", emoji: "🎆", cost: 7, mass: 2, color: "#ff7bac", desc: "燃えて、遅れてドカン。上段ほど遅く弾ける", thrust: 430, fuel: 2.2, directional: true, drag: 0.0012 }),
   def({ id: "magnet", name: "磁石", emoji: "🧲", cost: 10, mass: 5, color: "#f7a8a8", desc: "近くの鉄くずを引き寄せる。回収範囲が広がる", drag: 0.0018 }),
+  def({ id: "fridge", name: "冷蔵庫", emoji: "🧊", cost: 9, mass: 18, color: "#cfe8ef", desc: "重い。熱い帯では標本を冷やして守る", drag: 0.004, restitution: 0.08 }),
+  def({ id: "melon", name: "スイカ", emoji: "🍉", cost: 5, mass: 8, color: "#3f9e4d", desc: "重くて、強くぶつかると割れる", drag: 0.004, restitution: 0.15 }),
+  def({ id: "wheel", name: "車輪", emoji: "🛞", cost: 7, mass: 3, color: "#5b5f6b", desc: "地面を転がって走る。倒れた時の保険", thrust: 0, directional: true, drag: 0.002, restitution: 0.35 }),
+  def({ id: "parachute", name: "パラシュート", emoji: "🪂", cost: 9, mass: 2, color: "#ffb3c9", desc: "落下時に開いて速度を落とす。帰還の味方", drag: 0.006, restitution: 0.2 }),
 ];
 
 export const PART_BY_ID = new Map(PARTS.map((p) => [p.id, p]));
-
-/** Parts-shelf order: most-used first (engine and fuel tank at the left
- *  end), fixed so the shelf never reshuffles under the player's finger. */
-export const PALETTE_PARTS: PartDef[] = [
-  "engine", "tank", "wing", "booster", "fan", "bolt", "nose",
-  "propeller", "balloon", "body", "cat", "gyro", "spring", "duck",
-  "dynamite", "firework", "magnet", "fridge", "melon", "wheel",
-  "parachute",
-].map((id) => PART_BY_ID.get(id)!);
 
 export function designCost(design: PlacedPart[]): number {
   return design.reduce((sum, p) => sum + (PART_BY_ID.get(p.partId)?.cost ?? 0), 0);
@@ -1019,6 +1015,9 @@ export function missionChecks(s: FlightState): MissionCheck[] {
     ok: reached,
     settled: reached,
     detail: reached ? "到達！" : `本体最高 ${fmtM(s.mainAlt)} / ${fmtM(st.targetAlt)}`,
+    short: reached
+      ? `${st.id === "earthreturn" ? "最高点" : st.name}到達！`
+      : `${st.id === "earthreturn" ? "最高点" : `${st.name}到達`} 本体最高${fmtM(s.mainAlt)}/${fmtM(st.targetAlt)}`,
   }];
   const M = MISSION;
   switch (st.id) {
@@ -1026,11 +1025,12 @@ export function missionChecks(s: FlightState): MissionCheck[] {
       checks.push({
         id: "no-explosion", label: "爆発0回（団子を守る）",
         ok: s.explosions === 0, settled: s.explosions > 0,
-        detail: `爆発 ${s.explosions}回`,
+        detail: `爆発 ${s.explosions}回`, short: `爆発0回 現在${s.explosions}回`,
       }, {
         id: "gentle-spin", label: `回転${M.moonMaxRotations}回以下`,
         ok: s.mainRotations <= M.moonMaxRotations, settled: s.mainRotations > M.moonMaxRotations,
         detail: `本体回転 ${s.mainRotations.toFixed(1)}回`,
+        short: `回転${M.moonMaxRotations}回以下 現在${s.mainRotations.toFixed(1)}回`,
       });
       break;
     case "mars":
@@ -1038,6 +1038,7 @@ export function missionChecks(s: FlightState): MissionCheck[] {
         id: "lateral", label: `横ずれ${fmtM(M.marsMaxLateral)}以内`,
         ok: s.maxLateral <= M.marsMaxLateral, settled: s.maxLateral > M.marsMaxLateral,
         detail: `最大横ずれ ${fmtM(s.maxLateral)}`,
+        short: `横ずれ${fmtM(M.marsMaxLateral)}以内 最大${fmtM(s.maxLateral)}`,
       });
       break;
     case "venus":
@@ -1045,6 +1046,7 @@ export function missionChecks(s: FlightState): MissionCheck[] {
         id: "cloud-band", label: `雲層をゆっくり${M.venusBandSlowSec}秒以上`,
         ok: s.bandSlowTime >= M.venusBandSlowSec, settled: s.bandSlowTime >= M.venusBandSlowSec,
         detail: `雲層ゆっくり通過 ${s.bandSlowTime.toFixed(1)}秒${s.inCloudBand ? "（雲層の中！）" : ""}`,
+        short: `雲層ゆっくり${M.venusBandSlowSec}秒以上 ${s.bandSlowTime.toFixed(1)}秒${s.inCloudBand ? "・雲層内" : ""}`,
       });
       break;
     case "mercury": {
@@ -1054,6 +1056,7 @@ export function missionChecks(s: FlightState): MissionCheck[] {
         ok: reached ? s.reachTime <= M.mercuryMaxReachSec : s.t <= M.mercuryMaxReachSec,
         settled: reached || s.t > M.mercuryMaxReachSec,
         detail: reached ? `到達 ${s.reachTime.toFixed(1)}秒` : `経過 ${t.toFixed(0)}秒`,
+        short: reached ? `${M.mercuryMaxReachSec}秒以内に到達 ${s.reachTime.toFixed(1)}秒` : `${M.mercuryMaxReachSec}秒以内に到達 経過${t.toFixed(0)}秒`,
       });
       break;
     }
@@ -1062,11 +1065,11 @@ export function missionChecks(s: FlightState): MissionCheck[] {
       checks.push({
         id: "spin", label: "回転しながら近づく",
         ok: s.mainRotations >= M.jupiterMinRotations, settled: s.mainRotations >= M.jupiterMinRotations,
-        detail: `本体回転 ${s.mainRotations.toFixed(2)}回`,
+        detail: `本体回転 ${s.mainRotations.toFixed(2)}回`, short: `回転しながら接近 ${s.mainRotations.toFixed(2)}回`,
       }, {
         id: "vortex-tilt", label: `渦に傾いて到達（傾き${M.jupiterMinTiltDeg}度以上）`,
         ok: tilt >= M.jupiterMinTiltDeg, settled: reached,
-        detail: `傾き ${Math.round(tilt)}度`,
+        detail: `傾き ${Math.round(tilt)}度`, short: `傾き${M.jupiterMinTiltDeg}°以上で到達 現在${Math.round(tilt)}°`,
       });
       break;
     }
@@ -1077,6 +1080,9 @@ export function missionChecks(s: FlightState): MissionCheck[] {
         detail: s.gatePassed === null
           ? `ゲートは${fmtM(st.targetAlt * M.gateAltRatio)}・横位置 ${fmtM(s.mainX)}`
           : s.gatePassed ? `通過！（横位置 ${fmtM(s.gateX ?? 0)}）` : `外した（横位置 ${fmtM(s.gateX ?? 0)}）`,
+        short: s.gatePassed === null
+          ? `輪ゲート${fmtM(st.targetAlt * M.gateAltRatio)}を通過 横位置${fmtM(s.mainX)}`
+          : s.gatePassed ? "輪ゲート通過！" : "輪ゲートを外した",
       });
       break;
     case "uranus": {
@@ -1085,7 +1091,7 @@ export function missionChecks(s: FlightState): MissionCheck[] {
         id: "tilt", label: `到達時に横向き（傾き${M.uranusTiltLo}〜${M.uranusTiltHi}度）`,
         ok: tilt >= M.uranusTiltLo && tilt <= M.uranusTiltHi,
         settled: reached,
-        detail: `傾き ${Math.round(tilt)}度`,
+        detail: `傾き ${Math.round(tilt)}度`, short: `横向き到達${M.uranusTiltLo}〜${M.uranusTiltHi}° 現在${Math.round(tilt)}°`,
       });
       break;
     }
@@ -1094,10 +1100,11 @@ export function missionChecks(s: FlightState): MissionCheck[] {
         id: "lateral", label: `横移動${fmtM(M.neptuneMinLateral)}以上`,
         ok: s.maxLateral >= M.neptuneMinLateral, settled: s.maxLateral >= M.neptuneMinLateral,
         detail: `最大横移動 ${fmtM(s.maxLateral)}`,
+        short: `横移動${fmtM(M.neptuneMinLateral)}以上 最大${fmtM(s.maxLateral)}`,
       }, {
         id: "no-explosion", label: "爆発0回（観測機器を守る）",
         ok: s.explosions === 0, settled: s.explosions > 0,
-        detail: `爆発 ${s.explosions}回`,
+        detail: `爆発 ${s.explosions}回`, short: `爆発0回 現在${s.explosions}回`,
       });
       break;
     case "pluto": {
@@ -1108,18 +1115,19 @@ export function missionChecks(s: FlightState): MissionCheck[] {
         ok: reached ? s.catAtReach : s.hasCat,
         settled: reached || !s.hasCat,
         detail: s.hasCat ? (reached ? (s.catAtReach ? "ねこ到達！" : "ねこが離れた…") : "ねこ搭乗中") : "ねこが乗ってない",
+        short: s.hasCat ? (reached ? (s.catAtReach ? "ねこ到達！" : "ねこが離れた…") : "ねこ搭乗で到達 搭乗中") : "ねこ搭乗で到達 乗ってない",
       }, {
         id: "no-explosion", label: "爆発0回",
         ok: s.explosions === 0, settled: s.explosions > 0,
-        detail: `爆発 ${s.explosions}回`,
+        detail: `爆発 ${s.explosions}回`, short: `爆発0回 現在${s.explosions}回`,
       }, {
         id: "detach", label: `脱落${M.plutoMaxDetachments}回以下`,
         ok: s.detachments <= M.plutoMaxDetachments, settled: s.detachments > M.plutoMaxDetachments,
-        detail: `脱落 ${s.detachments}回`,
+        detail: `脱落 ${s.detachments}回`, short: `脱落${M.plutoMaxDetachments}回以下 現在${s.detachments}回`,
       }, {
         id: "gentle-speed", label: `穏やかな速度で到達（${Math.round(speedLimit)}m/s以下）`,
         ok: spd <= speedLimit, settled: reached,
-        detail: `本体速度 ${Math.round(spd)}m/s`,
+        detail: `本体速度 ${Math.round(spd)}m/s`, short: `速度${Math.round(speedLimit)}m/s以下 現在${Math.round(spd)}`,
       });
       break;
     }
@@ -1133,6 +1141,7 @@ export function missionChecks(s: FlightState): MissionCheck[] {
           id: `hanabi-${i}`, label: `${labels[i]}で花火（${fmtM(st.targetAlt * lo)}〜${fmtM(st.targetAlt * hi)}）`,
           ok: hit, settled: hit,
           detail: hit ? "照らした！" : `花火の爆発 ${s.explosionLog.filter((e) => e.kind === "firework").length}回`,
+          short: hit ? `${["低帯", "中帯", "高帯"][i]}で花火 照らした！` : `${["低帯", "中帯", "高帯"][i]}で花火 ${fmtM(st.targetAlt * lo)}〜${fmtM(st.targetAlt * hi)}`,
         });
       });
       break;
@@ -1142,7 +1151,7 @@ export function missionChecks(s: FlightState): MissionCheck[] {
       checks.push({
         id: "collect", label: "鉄の小惑星を3個回収",
         ok: got >= 3, settled: got >= 3,
-        detail: `回収 ${got}/3個`,
+        detail: `回収 ${got}/3個`, short: `鉄小惑星3個回収 ${got}/3個`,
       });
       break;
     }
@@ -1153,14 +1162,15 @@ export function missionChecks(s: FlightState): MissionCheck[] {
         id: "heat", label: "熱い帯で標本を溶かさない",
         ok: s.heat < M.europaHeatMax, settled: s.heat >= M.europaHeatMax,
         detail: `標本の熱 ${s.heat.toFixed(1)}/${M.europaHeatMax}${s.inHotBand ? "（熱い帯の中！）" : ""}`,
+        short: `標本の熱${M.europaHeatMax}未満 ${s.heat.toFixed(1)}/${M.europaHeatMax}${s.inHotBand ? "・熱い帯内" : ""}`,
       }, {
         id: "no-explosion", label: "爆発0回（標本を守る）",
         ok: s.explosions === 0, settled: s.explosions > 0,
-        detail: `爆発 ${s.explosions}回`,
+        detail: `爆発 ${s.explosions}回`, short: `爆発0回 現在${s.explosions}回`,
       }, {
         id: "gentle-speed", label: `穏やかな速度で到達（${Math.round(speedLimit)}m/s以下）`,
         ok: spd <= speedLimit, settled: reached,
-        detail: `本体速度 ${Math.round(spd)}m/s`,
+        detail: `本体速度 ${Math.round(spd)}m/s`, short: `速度${Math.round(speedLimit)}m/s以下 現在${Math.round(spd)}`,
       });
       break;
     }
@@ -1169,6 +1179,7 @@ export function missionChecks(s: FlightState): MissionCheck[] {
         id: "hover", label: `観測帯でゆっくり${M.titanHoverSec}秒以上`,
         ok: s.hoverTime >= M.titanHoverSec, settled: s.hoverTime >= M.titanHoverSec,
         detail: `ホバリング ${s.hoverTime.toFixed(1)}秒${s.inHoverBand ? "（観測帯の中！）" : ""}`,
+        short: `観測帯ゆっくり${M.titanHoverSec}秒以上 ${s.hoverTime.toFixed(1)}秒${s.inHoverBand ? "・観測帯内" : ""}`,
       });
       break;
     case "comet":
@@ -1180,6 +1191,11 @@ export function missionChecks(s: FlightState): MissionCheck[] {
           : s.wallCrossed === true ? "回り込んだ！"
           : s.wallCrossed === false ? "壁に跳ね返された…壊すか回り込もう"
           : `壁は${fmtM(st.targetAlt * M.cometWallRatio)}・横位置 ${fmtM(s.mainX)}`,
+        short: s.wallBroken
+          ? "氷壁を壊した！"
+          : s.wallCrossed === true ? "氷壁を回り込んだ！"
+          : s.wallCrossed === false ? "氷壁に跳ね返された"
+          : `氷壁${fmtM(st.targetAlt * M.cometWallRatio)}を壊す/回る 横位置${fmtM(s.mainX)}`,
       });
       break;
     case "earthreturn": {
@@ -1189,11 +1205,13 @@ export function missionChecks(s: FlightState): MissionCheck[] {
         ok: done && s.returnSpeed <= M.returnMaxSpeed,
         settled: done,
         detail: done ? `通過速度 ${Math.round(s.returnSpeed)}m/s` : reached ? "落下中…速度を抑えよう" : "まずは最高点へ",
+        short: done ? `帰還ゲート${M.returnMaxSpeed}m/s以下 通過${Math.round(s.returnSpeed)}` : reached ? `帰還ゲート${M.returnMaxSpeed}m/s以下 落下中` : `帰還ゲート${M.returnMaxSpeed}m/s以下 最高点へ`,
       }, {
         id: "cat", label: "ねこと一緒に帰還",
         ok: done ? s.catAtReturn : s.hasCat,
         settled: done || !s.hasCat,
         detail: s.hasCat ? (done ? (s.catAtReturn ? "ねこ帰還！" : "ねこが離れた…") : "ねこ搭乗中") : "ねこが乗ってない",
+        short: s.hasCat ? (done ? (s.catAtReturn ? "ねこ帰還！" : "ねこが離れた…") : "ねこと帰還 搭乗中") : "ねこと帰還 乗ってない",
       });
       break;
     }
@@ -1849,10 +1867,10 @@ function updateMainMetrics(s: FlightState, dt: number) {
       if (s.missionAnnounced[key]) continue;
       s.missionAnnounced[key] = true;
       if (check.ok) {
-        pushEvent(s, "✅", `ミッション条件達成：${check.label}`);
+        pushEvent(s, "✅", `条件達成：${check.label}`);
         pilotSay(s, "missionGood");
       } else {
-        pushEvent(s, "⚠️", `ミッション条件未達：${check.label}（${check.detail}）`);
+        pushEvent(s, "⚠️", `条件未達：${check.label}`);
         pilotSay(s, "missionBad", true);
       }
     }
@@ -1871,16 +1889,15 @@ function updateMainMetrics(s: FlightState, dt: number) {
     s.flash = Math.min(1, s.flash + 0.5);
     if (s.stage.id === "earthreturn") {
       showBanner(s, "🌍", "最高点到達！帰還ゲートへ", 3);
-      pushEvent(s, "🌍", "最高点に到達。あとは穏やかに帰還ゲートをくぐろう");
+      pushEvent(s, "🌍", "最高点に到達。穏やかに帰還ゲートへ");
       pilotSay(s, "missionGood", true);
     } else if (s.missionClear) {
       showBanner(s, s.stage.emoji, `${s.stage.group === "extra" ? s.stage.shortName : s.stage.name}ミッション制覇！！`, 3);
       pushEvent(s, s.stage.emoji, `${s.stage.name}到達＋ミッション達成！制覇！`);
       pilotSay(s, "dest", true);
     } else {
-      const failed = missionChecks(s).filter((c) => !c.ok).map((c) => c.label).join("・");
       showBanner(s, "⚠️", `${s.stage.name}到達…でもミッション未達`, 3);
-      pushEvent(s, "⚠️", `到達したが未制覇。足りない条件：${failed}`);
+      pushEvent(s, "⚠️", "到達したが未制覇。条件が足りない");
       pilotSay(s, "missionBad", true);
     }
     burst(s, cx, top, ["#ffc93c", "#ff7bac", "#7ec8f7", "#b7f0c2", "#ffffff"], 130, 15, 1.8, 0.2, -2.5);
@@ -3006,9 +3023,8 @@ export function drawFlight(ctx: CanvasRenderingContext2D, s: FlightState) {
     ctx.translate(sx, sy);
     ctx.rotate(-b.angle);
     // flame: layered, flickering, with a glow that lights the exhaust.
-    // (fx, fy) is the exhaust direction in canvas space — opposite the
-    // thrust: dir 0 (thrust up) flames downward (+y on canvas), dir 1
-    // (thrust right) flames left, and so on.
+    // Exhaust points opposite the thrust: thrust up (dir 0) => flame down
+    // on screen (+y in canvas coords), thrust right (dir 1) => flame left.
     if (b.thrusting && b.def.id !== "fan" && b.def.id !== "propeller") {
       const theta = -(b.dir * Math.PI) / 2;
       const fx = Math.sin(theta);
@@ -3053,9 +3069,9 @@ export function drawFlight(ctx: CanvasRenderingContext2D, s: FlightState) {
     ctx.font = `${size * 0.6}px system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    // Directional parts show their icon turned to face the thrust
-    // direction (dir 0 up, then clockwise), matching the builder.
     if (b.def.directional && b.dir !== 0) {
+      // Turn the icon with the part so its nose/flame side matches the
+      // thrust direction (dir 1 right = 90° clockwise on screen, etc.).
       ctx.save();
       ctx.rotate((b.dir * Math.PI) / 2);
       ctx.fillText(b.def.emoji, 0, size * 0.03);
