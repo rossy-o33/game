@@ -352,7 +352,7 @@ function hist(a,b){if(!a.length)return;b.push(JSON.stringify(parts));parts=JSON.
 function setVars(){const d=document.documentElement.style;d.setProperty('--ab',innerHeight-$('act').getBoundingClientRect().top+'px');d.setProperty('--pb',innerHeight-$('parts').getBoundingClientRect().top+'px')}
 const SPD=[.25,.5,1,2,4];
 function ui(){const top=$('top'),ed=$('edit'),pl=$('parts'),ac=$('act');top.innerHTML=ed.innerHTML=pl.innerHTML=ac.innerHTML='';if(mk){makeUI(top,pl,ac);setVars();return}
-const label=document.createElement('span');label.textContent=run?'':erase?'🗑 消したいパーツをタップ':tool>=0?'👆 置きたい場所をタップ':free?'自由工作':`${daily?'🔥今日のチャレンジ':st>=DN?S[st][0]:st+1+'. '+S[st][0]}\n★が増える条件：${S[st][6]}秒以内・部品${S[st][5].length}個以内${S[st][11]?.length?'\n黄色い点の仕掛けは固定（動かせません）':''}`;
+const label=document.createElement('span');label.textContent=run?'':erase?'🗑 消したいパーツをタップ':tool>=0?'👆 置きたい場所をタップ':free?'自由工作':`${daily?'🔥今日のチャレンジ':st>=DN?S[st][0]:st+1+'. '+S[st][0]}\n★が増える条件：${S[st][6]}秒以内・部品${S[st][5].length}個以内`;
 label.style.cssText='white-space:pre-line;width:100%;text-align:center;font-size:13px;line-height:1.5';top.append(btn('メニュー',title));
 if(run){ac.append(btn(paused?'▶ 再開':'⏸ 停止',()=>{paused=!paused;ui()}),btn('⟲ リプレイ',start),btn('🔧 直す',stop),btn('速度 ×'+speed,()=>{speed=SPD[(SPD.indexOf(speed)+1)%5];ui()},'on'));setVars();return}
 top.append(btn('吸着 '+(snap?'ON':'OFF'),()=>{snap=!snap;ui()},snap?'on':''),btn('全消去',()=>change(()=>{parts=[];sel=-1})),label);
@@ -362,7 +362,7 @@ line.append(btn('複製',()=>change(()=>{parts.push({...p,x:p.x+40,y:p.y-40});se
 ac.append(btn('↶ 戻す',()=>hist(undo,redo)),btn('↷ やり直す',()=>hist(redo,undo)),btn('🗑 消す',()=>{erase=!erase;tool=-1;sel=-1;ui()},erase?'go':''),btn('▶ 実行',start,'go big'));
 (free||st==DN?NAMES.map((_,i)=>i):[...new Set(S[st][5])]).forEach(t=>pl.append(btn(NAMES[t]+(free||st==DN?'':' ×'+S[st][5].filter(k=>k==t).length),()=>{tool=tool==t?-1:t;erase=false;ui()},tool==t?'on':'')));setVars()}
 // 入力
-const view=()=>{const r=cv.getBoundingClientRect(),k=Math.min(r.width/600,(r.height-270)/910)*cam.z;return{r,k,ox:(r.width-600*k)/2+cam.x,oy:105+(r.height-270-910*k)/2+cam.y}};
+const view=()=>{const r=cv.getBoundingClientRect(),k=Math.min(r.width/600,(r.height-215)/910)*cam.z;return{r,k,ox:(r.width-600*k)/2+cam.x,oy:72+(r.height-215-910*k)/2+cam.y}};
 const world=e=>{const v=view(),x=(e.clientX-v.r.left-v.ox)/v.k;return{x,y:(e.clientY-v.r.top-v.oy)/v.k}};
 const hpos=p=>{const r=p.a*Math.PI/180,c=v=>Math.min(575,Math.max(25,v));return p.t==8||p.t==12?[c(p.x+Math.sin(r)*100),p.y+Math.cos(r)*100]:[c(p.x+Math.cos(r)*100),p.y+Math.sin(r)*100]};
 const P=new Map();let drag=null,pinch=0;
