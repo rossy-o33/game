@@ -1,6 +1,6 @@
 // Replay systems: the daily challenge and collectible titles.
-// Medals live on stage progress; titles are derived from the lifetime
-// stats + progress in the local save, so they can never drift
+// Medals live on stage progress (server); titles are derived from the
+// lifetime stats + progress the server returns, so they can never drift
 // out of sync with the records.
 
 import { PARTS, type StageDef } from "./game";
@@ -204,12 +204,20 @@ const fmt = (n: number) => Math.round(n).toLocaleString("ja-JP");
  * granted retroactively. Unachieved titles keep their condition as the
  * hint and show current progress.
  */
+export interface PlayTitleStats {
+  stamps: string[];
+  stampTotal: number;
+  gachaClears: number;
+  ghostWins: number;
+}
+
 export function titlesFor(
   stats: PlayerStats,
   progress: StageProgressLike[],
   totalFlights: number,
   stages: StageDef[],
   ts: TitleStats = EMPTY_TITLE_STATS,
+  play?: PlayTitleStats,
 ): TitleDef[] {
   const planets = stages.filter((st) => st.group === "planet");
   const extras = stages.filter((st) => st.group === "extra");
@@ -395,6 +403,18 @@ export function titlesFor(
   t(C9, "chaos-flight", "🎪", "大混乱ショー", "爆発・脱落3回以上・故障が全部起きる", ts.chaosFlights >= 1, `${ts.chaosFlights}回`);
   t(C9, "long-no-clear", "🐢", "のんびり飛行", "75秒以上飛んで制覇できない", ts.longNoClearFlights >= 1, `${ts.longNoClearFlights}回`);
   t(C9, "multi-boom-10", "🎆", "爆発の常連", "3回以上爆発する飛行を10回", ts.multiExplosionFlights >= 10, `${ts.multiExplosionFlights}回`);
+
+  // ---- 無茶振りとゴースト ----
+  const C10 = "🎰 無茶振りとゴースト";
+  const stampCount = play?.stamps.length ?? 0;
+  const stampTotal = play?.stampTotal ?? PARTS.length;
+  t(C10, "stamp-rally", "🐾", "スタンプラリー制覇",
+    "無茶振りガチャで全アイテムを主役にしてクリア",
+    stampTotal > 0 && stampCount >= stampTotal, `スタンプ${stampCount}/${stampTotal}`);
+  t(C10, "gacha-10", "🎰", "無茶振り名人", "猫の無茶振りを10回クリア",
+    (play?.gachaClears ?? 0) >= 10, `${play?.gachaClears ?? 0}回クリア`);
+  t(C10, "ghost-5", "👻", "ゴーストハンター", "ゴースト対戦で5勝",
+    (play?.ghostWins ?? 0) >= 5, `${play?.ghostWins ?? 0}勝`);
 
   return titles;
 }

@@ -165,29 +165,40 @@ function def(p: Partial<PartDef> & Pick<PartDef, "id" | "name" | "emoji" | "cost
 }
 
 // Palette order = most-used first, fixed (not re-sorted per flight).
-// Engine and fuel tank are pinned to the far left.
+// Ranked by total pieces placed across the saved flight history
+// (240 flights, Dec 2026): engine 1069, wing 1001, tank 971, booster 501,
+// fan 496, bolt 370, nose 276, propeller 272, balloon 235, body 187,
+// cat 146, gyro 133, spring 115, duck 107, dynamite 104, firework 70,
+// magnet 63, fridge 57, melon 35, wheel 30, parachute 2. Engine and tank
+// are pinned to the far left by request (tank edges out wing for 2nd).
 export const PARTS: PartDef[] = [
-  def({ id: "engine", name: "エンジン", emoji: "🚀", cost: 20, mass: 11, color: "#f2762e", desc: "主力の推力。燃料タンクで長く燃える", thrust: 482, fuel: 9.5, directional: true, drag: 0.002 }),
-  def({ id: "tank", name: "燃料タンク", emoji: "⛽", cost: 11, mass: 9, color: "#ffd23c", desc: "エンジン全部の燃焼時間が伸びる", drag: 0.0024 }),
-  def({ id: "wing", name: "翼", emoji: "🪽", cost: 7, mass: 2, color: "#b8e6ff", desc: "姿勢を安定させる。横に付けると効く", drag: 0.005 }),
-  def({ id: "booster", name: "ブースター", emoji: "🧨", cost: 16, mass: 6, color: "#e63b2e", desc: "短時間だけ爆発的な推力。暴れやすい", thrust: 820, fuel: 3.6, directional: true, drag: 0.0022 }),
-  def({ id: "fan", name: "扇風機", emoji: "🌀", cost: 8, mass: 3, color: "#7ec8f7", desc: "弱いけど長く回る。ぐらぐら揺れる", thrust: 112, fuel: 20, directional: true, drag: 0.004 }),
-  def({ id: "bolt", name: "ボルト", emoji: "🔩", cost: 3, mass: 1, color: "#9aa3ad", desc: "周りの接続が頑丈になる。ちぎれ防止", drag: 0.001 }),
-  def({ id: "nose", name: "ノーズ", emoji: "🔺", cost: 6, mass: 2, color: "#ffcf5c", desc: "先っぽ。空気抵抗が減ってまっすぐ飛びやすい", drag: 0.0004 }),
-  def({ id: "propeller", name: "プロペラ", emoji: "🚁", cost: 12, mass: 4, color: "#a8e0e4", desc: "安定した推力。横向きで横移動の微調整に", thrust: 190, fuel: 18, directional: true, drag: 0.003 }),
-  def({ id: "balloon", name: "風船", emoji: "🎈", cost: 6, mass: 1, color: "#ff5c8a", desc: "浮力で持ち上げる。高い所で割れるかも", lift: 82, drag: 0.01, restitution: 0.5 }),
-  def({ id: "body", name: "本体", emoji: "🛢️", cost: 4, mass: 6, color: "#e8e3d8", desc: "ただの筒。つなぎ役にちょうどいい" }),
-  def({ id: "cat", name: "ねこ", emoji: "🐱", cost: 12, mass: 3, color: "#ffe3b3", desc: "搭乗員。たまに変なボタンを押す。+300点", drag: 0.0016, restitution: 0.45 }),
-  def({ id: "gyro", name: "ジャイロ", emoji: "🧭", cost: 11, mass: 4, color: "#d9c7f7", desc: "回転を抑えて姿勢を安定させる", drag: 0.0016 }),
-  def({ id: "spring", name: "バネ", emoji: "🪀", cost: 6, mass: 2, color: "#b7f0c2", desc: "接続がぐにゃぐにゃ伸びる。地面で大跳躍", drag: 0.002, restitution: 0.85 }),
-  def({ id: "duck", name: "アヒル", emoji: "🦆", cost: 4, mass: 1, color: "#ffe45c", desc: "よく跳ねる。ぶつかると鳴く", drag: 0.003, restitution: 0.78 }),
-  def({ id: "dynamite", name: "ダイナマイト", emoji: "💣", cost: 9, mass: 3, color: "#8a4b2a", desc: "大爆発。上段ほど導火線が長く遅い", drag: 0.0016 }),
-  def({ id: "firework", name: "花火", emoji: "🎆", cost: 7, mass: 2, color: "#ff7bac", desc: "燃えて、遅れてドカン。上段ほど遅く弾ける", thrust: 430, fuel: 2.2, directional: true, drag: 0.0012 }),
-  def({ id: "magnet", name: "磁石", emoji: "🧲", cost: 10, mass: 5, color: "#f7a8a8", desc: "近くの鉄くずを引き寄せる。回収範囲が広がる", drag: 0.0018 }),
-  def({ id: "fridge", name: "冷蔵庫", emoji: "🧊", cost: 9, mass: 18, color: "#cfe8ef", desc: "重い。熱い帯では標本を冷やして守る", drag: 0.004, restitution: 0.08 }),
-  def({ id: "melon", name: "スイカ", emoji: "🍉", cost: 5, mass: 8, color: "#3f9e4d", desc: "重くて、強くぶつかると割れる", drag: 0.004, restitution: 0.15 }),
-  def({ id: "wheel", name: "車輪", emoji: "🛞", cost: 7, mass: 3, color: "#5b5f6b", desc: "地面を転がって走る。倒れた時の保険", thrust: 0, directional: true, drag: 0.002, restitution: 0.35 }),
-  def({ id: "parachute", name: "パラシュート", emoji: "🪂", cost: 9, mass: 2, color: "#ffb3c9", desc: "落下時に開いて速度を落とす。帰還の味方", drag: 0.006, restitution: 0.2 }),
+  def({ id: "engine", name: "エンジン", emoji: "🚀", cost: 20, mass: 11, color: "#f2762e", desc: "⛽基本9.5秒分＋タンクで+4秒/個。主力の推力", thrust: 482, fuel: 9.5, directional: true, drag: 0.002 }),
+  def({ id: "tank", name: "燃料タンク", emoji: "⛽", cost: 11, mass: 9, color: "#ffd23c", desc: "⛽エンジン全部+4秒・ブースター全部+2秒/個", drag: 0.0024 }),
+  def({ id: "wing", name: "翼", emoji: "🪽", cost: 7, mass: 2, color: "#b8e6ff", desc: "姿勢を安定させる。横に付けると効く（燃料なし）", drag: 0.005 }),
+  def({ id: "booster", name: "ブースター", emoji: "🧨", cost: 16, mass: 6, color: "#e63b2e", desc: "⛽基本3.6秒分＋タンクで+2秒/個。爆発的な推力、暴れやすい", thrust: 820, fuel: 3.6, directional: true, drag: 0.0022 }),
+  def({ id: "fan", name: "扇風機", emoji: "🌀", cost: 8, mass: 3, color: "#7ec8f7", desc: "⛽基本20秒分（タンクでは伸びない）。弱く長く回る、ぐらぐら揺れる", thrust: 112, fuel: 20, directional: true, drag: 0.004 }),
+  def({ id: "bolt", name: "ボルト", emoji: "🔩", cost: 3, mass: 1, color: "#9aa3ad", desc: "周りの接続が頑丈になる。ちぎれ防止（燃料なし）", drag: 0.001 }),
+  def({ id: "nose", name: "ノーズ", emoji: "🔺", cost: 6, mass: 2, color: "#ffcf5c", desc: "先っぽ。空気抵抗が減ってまっすぐ飛びやすい（燃料なし）", drag: 0.0004 }),
+  def({ id: "propeller", name: "プロペラ", emoji: "🚁", cost: 12, mass: 4, color: "#a8e0e4", desc: "⛽基本18秒分（タンクでは伸びない）。安定した推力、横向きで微調整", thrust: 190, fuel: 18, directional: true, drag: 0.003 }),
+  def({ id: "balloon", name: "風船", emoji: "🎈", cost: 6, mass: 1, color: "#ff5c8a", desc: "燃料なしの浮力で持ち上げる。高い所で割れるかも", lift: 82, drag: 0.01, restitution: 0.5 }),
+  def({ id: "body", name: "本体", emoji: "🛢️", cost: 4, mass: 6, color: "#e8e3d8", desc: "ただの筒。つなぎ役にちょうどいい（燃料なし）" }),
+  def({ id: "cat", name: "ねこ", emoji: "🐱", cost: 12, mass: 3, color: "#ffe3b3", desc: "搭乗員。たまに変なボタンを押す。+300点（燃料なし）", drag: 0.0016, restitution: 0.45 }),
+  def({ id: "gyro", name: "ジャイロ", emoji: "🧭", cost: 11, mass: 4, color: "#d9c7f7", desc: "燃料なしで回転を抑えて姿勢を安定させる", drag: 0.0016 }),
+  def({ id: "spring", name: "バネ", emoji: "🪀", cost: 6, mass: 2, color: "#b7f0c2", desc: "接続がぐにゃぐにゃ伸びる。地面で大跳躍（燃料なし）", drag: 0.002, restitution: 0.85 }),
+  def({ id: "duck", name: "アヒル", emoji: "🦆", cost: 4, mass: 1, color: "#ffe45c", desc: "よく跳ねる。ぶつかると鳴く（燃料なし）", drag: 0.003, restitution: 0.78 }),
+  def({ id: "dynamite", name: "ダイナマイト", emoji: "💣", cost: 9, mass: 3, color: "#8a4b2a", desc: "燃料なし、導火線で大爆発。上段ほど導火線が長く遅い", drag: 0.0016 }),
+  def({ id: "firework", name: "花火", emoji: "🎆", cost: 7, mass: 2, color: "#ff7bac", desc: "⛽基本2.2秒分。燃えて遅れてドカン、上段ほど遅く弾ける", thrust: 430, fuel: 2.2, directional: true, drag: 0.0012 }),
+  def({ id: "magnet", name: "磁石", emoji: "🧲", cost: 10, mass: 5, color: "#f7a8a8", desc: "燃料なしで近くの鉄くずを引き寄せる。回収範囲が広がる", drag: 0.0018 }),
+  def({ id: "fridge", name: "冷蔵庫", emoji: "🧊", cost: 9, mass: 18, color: "#cfe8ef", desc: "重い。熱い帯では標本を冷やして守る（燃料なし）", drag: 0.004, restitution: 0.08 }),
+  def({ id: "melon", name: "スイカ", emoji: "🍉", cost: 5, mass: 8, color: "#3f9e4d", desc: "重くて、強くぶつかると割れる（燃料なし）", drag: 0.004, restitution: 0.15 }),
+  def({ id: "wheel", name: "車輪", emoji: "🛞", cost: 7, mass: 3, color: "#5b5f6b", desc: "燃料なしで地面を転がって滑走・離陸。着地の衝撃も和らげる", thrust: 0, directional: true, drag: 0.002, restitution: 0.35 }),
+  def({ id: "parachute", name: "パラシュート", emoji: "🪂", cost: 9, mass: 2, color: "#ffb3c9", desc: "燃料なし。落下時に開いて速度を落とす。帰還の味方", drag: 0.006, restitution: 0.2 }),
+  // New parts (2026-12-27): each has a real flight effect and a
+  // muchaburi hero condition that only that effect can satisfy.
+  def({ id: "rubber", name: "ゴムひも", emoji: "🧵", cost: 5, mass: 1, color: "#ff9ecb", desc: "隣同士を伸び縮みでつなぐ。脱落しかけたパーツを引き戻す（燃料なし）", drag: 0.002, restitution: 0.6 }),
+  def({ id: "mainspring", name: "ぜんまい", emoji: "⚙️", cost: 9, mass: 3, color: "#c9a86a", desc: "燃料なし、ぜんまいがほどけて機体を回す。向きで回転方向が変わる", directional: true, drag: 0.0018 }),
+  def({ id: "umbrella", name: "傘", emoji: "☂️", cost: 8, mass: 2, color: "#7ec8f7", desc: "燃料なし。下降時に開いて横へ滑空する。向きで滑る方向が変わる", directional: true, drag: 0.005, restitution: 0.25 }),
+  def({ id: "weight", name: "おもり", emoji: "🏋️", cost: 6, mass: 14, color: "#4a4f5c", desc: "重いバラスト。下段に付けると重心が下がり姿勢が安定する（燃料なし）", drag: 0.0012, restitution: 0.05 }),
 ];
 
 export const PART_BY_ID = new Map(PARTS.map((p) => [p.id, p]));
@@ -244,6 +255,99 @@ export function designBalance(design: PlacedPart[]): DesignBalance {
     thrustX,
     thrustY: force > 0 ? fy / force : null,
     offset: thrustX === null ? null : thrustX - comX,
+  };
+}
+
+// ------------------------------------------------------------------ fuel
+// Fuel is per-part burn time, NOT a shared pool: each thrust part carries
+// its own seconds of burn (engine 9.5 / booster 3.6 / fan 20 / propeller
+// 18 / firework 2.2, all x the stage's fuelMul) and burns 1 second per
+// second while ignited (x4 during a leak fault, engine/booster only).
+// Each tank adds +4s to every engine and +2s to every booster; fans,
+// propellers and fireworks ignore tanks. When a part's fuel hits zero
+// only that part stops thrusting (a firework then lights its fuse).
+// Everything else (balloon, gyro, mainspring, dynamite, wheel, ...)
+// uses no fuel. The helpers below only *report* that model for the
+// fuel meter / build-screen readouts; they change no behaviour.
+
+/** Tank bonus per tank, in burn seconds, for the parts tanks feed. */
+export const TANK_BONUS: Record<string, number> = { engine: 4, booster: 2 };
+
+/** Burn seconds one placed part gets on a stage with `tanks` tanks. */
+export function partBurnSeconds(partId: string, tanks: number, stage: StageDef): number {
+  const d = PART_BY_ID.get(partId);
+  if (!d || d.fuel <= 0) return 0;
+  return (d.fuel + (TANK_BONUS[partId] ?? 0) * tanks) * stage.fuelMul;
+}
+
+export interface DesignFuel {
+  tanks: number;
+  /** Parts that consume fuel (engine/booster/fan/propeller/firework). */
+  consumers: number;
+  /** Consumers tanks actually feed (engine/booster). */
+  tankFed: number;
+  /** Sum of every consumer's burn seconds: the design's total fuel. */
+  totalSeconds: number;
+  /** Longest single burn: estimated seconds until the last thrust stops. */
+  longestBurn: number;
+  /** Short build-screen warning, or null when the fuel setup is sane. */
+  warning: string | null;
+}
+
+export function designFuel(design: PlacedPart[], stage: StageDef): DesignFuel {
+  const tanks = design.filter((p) => p.partId === "tank").length;
+  let consumers = 0;
+  let tankFed = 0;
+  let totalSeconds = 0;
+  let longestBurn = 0;
+  for (const p of design) {
+    const burn = partBurnSeconds(p.partId, tanks, stage);
+    if (burn <= 0) continue;
+    consumers += 1;
+    if (TANK_BONUS[p.partId]) tankFed += 1;
+    totalSeconds += burn;
+    longestBurn = Math.max(longestBurn, burn);
+  }
+  const warning = tanks > 0 && consumers === 0
+    ? "⚠️タンクだけでは飛べない"
+    : tanks > 0 && tankFed === 0
+      ? "⚠️タンクが効くパーツなし"
+      : tanks === 0 && tankFed > 0
+        ? "⚠️タンクなし・短め燃焼"
+        : null;
+  return { tanks, consumers, tankFed, totalSeconds, longestBurn, warning };
+}
+
+export interface FlightFuel {
+  /** Burn seconds still left across all surviving fuel parts. */
+  remaining: number;
+  /** Burn seconds the rocket launched with (fixed at launch). */
+  total: number;
+  /** remaining / total, 0 when the design carries no fuel at all. */
+  ratio: number;
+  /** Fuel parts still burning right now. */
+  burning: number;
+}
+
+/** Live fuel state for the meter: detached parts keep burning (and
+ * counting) until dry; a destroyed part's leftover fuel is lost. */
+export function flightFuel(s: FlightState): FlightFuel {
+  let remaining = 0;
+  let total = 0;
+  let burning = 0;
+  for (const b of s.bodies) {
+    if (b.maxFuel <= 0) continue;
+    total += b.maxFuel;
+    if (!b.gone) {
+      remaining += Math.max(0, b.fuel);
+      if (b.fuel > 0) burning += 1;
+    }
+  }
+  return {
+    remaining,
+    total,
+    ratio: total > 0 ? Math.max(0, Math.min(1, remaining / total)) : 0,
+    burning,
   };
 }
 
@@ -533,7 +637,8 @@ const RANDOM_POOL: [string, number][] = [
   ["balloon", 3], ["wing", 2], ["tank", 2], ["bolt", 2], ["fridge", 1],
   ["cat", 1], ["duck", 2], ["spring", 2], ["wheel", 2], ["dynamite", 2],
   ["melon", 2], ["nose", 1], ["parachute", 1], ["propeller", 2],
-  ["gyro", 1], ["magnet", 1],
+  ["gyro", 1], ["magnet", 1], ["rubber", 2], ["mainspring", 1],
+  ["umbrella", 1], ["weight", 1],
 ];
 
 /** おまかせ: a random connected-ish blob that spends most of the budget. */
@@ -596,6 +701,10 @@ export interface Body {
   /** Firework delayed burst time (sim seconds), -1 = none pending. */
   explodeAt: number;
   parachuteOpen: boolean;
+  umbrellaOpen: boolean;
+  /** Mainspring release time (sim seconds), -1 = not a mainspring. */
+  mainspringAt: number;
+  mainspringDone: boolean;
 }
 
 interface Joint {
@@ -605,6 +714,8 @@ interface Joint {
   stiffness: number;
   breakStretch: number;
   broken: boolean;
+  /** normal tape / bolted / springy / rubber cord (stretchy, pulls back). */
+  kind: "normal" | "bolt" | "spring" | "rubber";
 }
 
 interface Particle {
@@ -695,6 +806,27 @@ export interface FlightState {
   reachSpeed: number;
   reachTiltDeg: number;
   catAtReach: boolean;
+  /** Part ids alive in the main cluster at the reach snapshot. */
+  reachPartIds: string[];
+  // Muchaburi hero-condition metrics (each part's unique effect, measured).
+  /** Metres rolled on wheels while grounded before first liftoff. */
+  wheelRollM: number;
+  liftedOff: boolean;
+  maxTiltDeg: number;
+  speedAt5: number; // main speed 5s after ignition, -1 until then
+  fanBurnTime: number;
+  balloonLiftTime: number;
+  parachuteOpenTime: number;
+  umbrellaOpenTime: number;
+  umbrellaGlideM: number;
+  rubberStretchMax: number;
+  springStretchMax: number;
+  boltStretchMax: number;
+  mainspringSpin: number; // rotations while a mainspring is unwinding
+  mainspringReleased: number;
+  duckBounces: number;
+  springBounces: number;
+  wheelImpactMax: number; // hardest ground impact a wheel absorbed
   prevMainY: number;
   prevMainAngle: number | null;
   mainAngleUnwrapped: number;
@@ -730,6 +862,11 @@ export interface FlightState {
   lastEventAt: Record<string, number>;
   /** Sim time when the last thrust part ran dry (-1 while still burning). */
   thrustEndAt: number;
+  /** Fuel meter announcements, once per flight each. */
+  fuelLowAnnounced: boolean;
+  fuelEmptyAnnounced: boolean;
+  /** Fuel left at the moment the flight finished (result screen). */
+  fuelAtFinish: FlightFuel | null;
   /** Sim time when maxAlt was last improved. */
   maxAltAt: number;
   heroAlt: number;
@@ -791,6 +928,13 @@ export function createFlight(design: PlacedPart[], bestAlt = 0, stage: StageDef 
       cellX: p.x, cellY: p.y,
       explodeAt: -1,
       parachuteOpen: false,
+      umbrellaOpen: false,
+      // Mainsprings unwind a few seconds after ignition; higher rows
+      // are wound tighter and release later (placement = timing).
+      mainspringAt: partDef.id === "mainspring"
+        ? 2.5 + (ROWS - 1 - p.y) * 1.6
+        : -1,
+      mainspringDone: false,
     };
   });
   const byCell = new Map(bodies.map((b) => [`${b.cellX},${b.cellY}`, b]));
@@ -801,13 +945,19 @@ export function createFlight(design: PlacedPart[], bestAlt = 0, stage: StageDef 
       if (!other) continue;
       const bolted = b.def.id === "bolt" || other.def.id === "bolt";
       const springy = b.def.id === "spring" || other.def.id === "spring";
+      const rubbery = b.def.id === "rubber" || other.def.id === "rubber";
+      // Magnets also clamp their neighbours together magnetically.
+      const magnety = b.def.id === "magnet" || other.def.id === "magnet";
       joints.push({
         a: b.id, b: other.id,
         rest: 1.04,
         angleDiff: 0,
-        stiffness: springy ? 0.2 : bolted ? 0.9 : 0.78,
-        breakStretch: springy ? 3.8 : bolted ? 3.6 : 3.1,
+        // Rubber cords stretch far and pull back instead of tearing;
+        // they only snap under truly extreme stretch.
+        stiffness: rubbery ? 0.1 : springy ? 0.2 : bolted || magnety ? 0.9 : 0.78,
+        breakStretch: rubbery ? 7.5 : springy ? 3.8 : bolted || magnety ? 3.6 : 3.1,
         broken: false,
+        kind: rubbery ? "rubber" : springy ? "spring" : bolted ? "bolt" : "normal",
       });
     }
   }
@@ -833,6 +983,13 @@ export function createFlight(design: PlacedPart[], bestAlt = 0, stage: StageDef 
     wallBroken: false, wallCrossed: null,
     returnGatePassed: null, returnSpeed: 0, catAtReturn: false,
     reachTime: -1, reachX: 0, reachSpeed: 0, reachTiltDeg: 0, catAtReach: false,
+    reachPartIds: [],
+    wheelRollM: 0, liftedOff: false, maxTiltDeg: 0, speedAt5: -1,
+    fanBurnTime: 0, balloonLiftTime: 0, parachuteOpenTime: 0,
+    umbrellaOpenTime: 0, umbrellaGlideM: 0,
+    rubberStretchMax: 1, springStretchMax: 1, boltStretchMax: 1,
+    mainspringSpin: 0, mainspringReleased: 0,
+    duckBounces: 0, springBounces: 0, wheelImpactMax: 0,
     prevMainY: 0, prevMainAngle: null, mainAngleUnwrapped: 0,
     missionAnnounced: {}, usedPilotLines: [], recentPilotLines,
     shake: 0,
@@ -861,6 +1018,7 @@ export function createFlight(design: PlacedPart[], bestAlt = 0, stage: StageDef 
     eventSeq: 0,
     lastEventAt: {},
     thrustEndAt: -1, maxAltAt: 0,
+    fuelLowAnnounced: false, fuelEmptyAnnounced: false, fuelAtFinish: null,
     heroAlt: 0, heroSpeed: 0, heroVx: 0, heroVy: 0,
     thrustLevel: 0, spinRate: 0,
     wallT: 0, flash: 0, banner: null,
@@ -1429,6 +1587,9 @@ export function finishFlight(s: FlightState, reason: string) {
   if (s.phase === "done") return;
   s.phase = "done";
   s.endReason = reason;
+  // Freeze the fuel reading for the result screen: the wreck may keep
+  // burning on the ground afterwards, but the flight ended here.
+  s.fuelAtFinish = flightFuel(s);
   // The pilot's final impression, from how the flight actually went —
   // mission outcome first, then the shape of the flight. Lines avoid
   // repeats within the flight and across recent flights.
@@ -1639,6 +1800,28 @@ export function stepFlight(s: FlightState, dtReal: number) {
       pilotSay(s, "cruise");
       if (s.pilotSeq !== seqBefore) s.cruiseAt = s.wallT + 11;
     }
+    // Fuel meter call-outs: once when the total drops under a quarter,
+    // once when every thrust part is dry. Firework-only designs skip
+    // them (the burst is the point there, not the empty tank).
+    if (s.ignited && (!s.fuelLowAnnounced || !s.fuelEmptyAnnounced)) {
+      const hasRealThrust = s.design.some(
+        (p) => p.partId === "engine" || p.partId === "booster"
+          || p.partId === "fan" || p.partId === "propeller",
+      );
+      if (hasRealThrust) {
+        const fuelNow = flightFuel(s);
+        if (fuelNow.total > 0 && fuelNow.ratio <= 0 && !s.fuelEmptyAnnounced) {
+          s.fuelEmptyAnnounced = true;
+          s.fuelLowAnnounced = true;
+          pushEvent(s, "🪫", "燃料が空になった！あとは惰性で進む");
+          pilotSay(s, "fuelEmpty", true);
+        } else if (fuelNow.total > 0 && fuelNow.ratio <= 0.25 && !s.fuelLowAnnounced) {
+          s.fuelLowAnnounced = true;
+          pushEvent(s, "⛽", `燃料が残り${Math.round(fuelNow.ratio * 100)}%！少なくなってきた`);
+          pilotSay(s, "fuelLow", true);
+        }
+      }
+    }
     const spent = s.bodies.every(
       (b) => b.gone || (b.fuel <= 0 && b.def.lift === 0) ||
         (b.def.lift > 0 && (b.shrink < 0.6 || b.y < s.stage.targetAlt * 0.06)),
@@ -1722,6 +1905,40 @@ function updateMainMetrics(s: FlightState, dt: number) {
   s.maxMainSpeed = Math.max(s.maxMainSpeed, s.mainSpeed);
   s.maxDownSpeed = Math.max(s.maxDownSpeed, -vy);
   s.maxLateral = Math.max(s.maxLateral, Math.abs(cx));
+  s.maxTiltDeg = Math.max(s.maxTiltDeg, s.mainTiltDeg);
+  if (s.speedAt5 < 0 && s.t >= 5) s.speedAt5 = s.mainSpeed;
+  // Hero-effect metrics, measured on the main cluster.
+  if (cluster.some((b) => b.def.id === "fan" && b.thrusting)) s.fanBurnTime += dt;
+  if (vy > 2 && cluster.some((b) => b.def.id === "balloon")) s.balloonLiftTime += dt;
+  if (cluster.some((b) => b.def.id === "parachute" && b.parachuteOpen)) s.parachuteOpenTime += dt;
+  if (cluster.some((b) => b.def.id === "umbrella" && b.umbrellaOpen)) {
+    s.umbrellaOpenTime += dt;
+    if (vy < -2) s.umbrellaGlideM += Math.abs(vx) * dt;
+  }
+  if (!s.liftedOff) {
+    if (cy > 12) {
+      s.liftedOff = true;
+      if (s.wheelRollM >= 15) {
+        pushEvent(s, "🛞", `車輪で${Math.round(s.wheelRollM)}m滑走して離陸！`);
+        pilotSay(s, "wheelRoll", true);
+      }
+    } else if (cluster.some((b) => b.def.id === "wheel")) {
+      // Taxi roll: horizontal travel while still at ground height
+      // (wheels leave the ground a moment before the frame does).
+      s.wheelRollM += Math.abs(vx) * dt;
+    }
+  }
+  if (cluster.some(
+    (b) => b.def.id === "mainspring" && b.mainspringAt > 0
+      && s.t >= b.mainspringAt && s.t < b.mainspringAt + 5,
+  )) {
+    s.mainspringSpin += (Math.abs(clusterAngVel) * dt) / (Math.PI * 2);
+  }
+  if (s.rubberStretchMax >= 2 && !s.missionAnnounced.rubberStretch) {
+    s.missionAnnounced.rubberStretch = true;
+    pushEvent(s, "🧵", "ゴムひもが2倍以上伸びた！引き戻せるか");
+    pilotSay(s, "rubber", true);
+  }
   if (s.t - s.lastRadarTrailAt >= 0.35) {
     s.lastRadarTrailAt = s.t;
     const last = s.radarTrail[s.radarTrail.length - 1];
@@ -1884,6 +2101,7 @@ function updateMainMetrics(s: FlightState, dt: number) {
     s.reachSpeed = s.mainSpeed;
     s.reachTiltDeg = s.mainTiltDeg;
     s.catAtReach = cluster.some((b) => b.def.id === "cat");
+    s.reachPartIds = [...new Set(cluster.map((b) => b.def.id))];
     s.missionClear = s.stage.id === "earthreturn" ? false : evaluateMission(s);
     s.sounds.push(s.missionClear ? "fanfare" : "milestone");
     s.flash = Math.min(1, s.flash + 0.5);
@@ -2048,12 +2266,63 @@ function stepPhysics(s: FlightState, h: number) {
     }
     if (b.def.id === "gyro") {
       // Gyro: resists spin and nudges the body back upright.
-      torque -= b.angVel * b.mass * 1.8;
-      torque += -Math.sin(b.angle) * b.mass * 2.6;
+      torque -= b.angVel * b.mass * 2.6;
+      torque += -Math.sin(b.angle) * b.mass * 4.2;
+    }
+    if (b.def.id === "weight") {
+      // Ballast pendulum: a weight low in the frame pulls the rocket
+      // upright; the same weight high in the frame makes it tippy.
+      const lowFactor = Math.max(-1, Math.min(1.25, (b.cellY - 4) / 4));
+      torque += -Math.sin(b.angle) * b.mass * 1.5 * lowFactor;
+      torque -= b.angVel * b.mass * 0.35;
+    }
+    if (b.def.id === "umbrella" && s.ignited && b.vy < -4) {
+      // Umbrella: opens while falling like a parachute, but its tilted
+      // canopy converts descent into sideways glide (dir picks the side;
+      // up/down glide toward the lean). Thinner air up high bites less.
+      if (!b.umbrellaOpen) {
+        b.umbrellaOpen = true;
+        pushEvent(s, "☂️", "傘が開いて横へ滑りはじめた！", "umbrella");
+        pilotSay(s, "umbrella");
+        s.sounds.push("whoosh");
+      }
+      const rho = Math.max(0.4, Math.exp(-Math.max(0, b.y) / 6000));
+      fy += Math.min(780, -b.vy * 13) * rho;
+      const glideDir = b.dir === 1 ? 1 : b.dir === 3 ? -1 : (Math.sin(b.angle) >= 0 ? -1 : 1);
+      fx += glideDir * 190 * rho;
+      fx -= b.vx * 1.6 * rho;
+      torque += -Math.sin(b.angle) * b.mass * 1.8;
+    } else if (b.def.id === "umbrella" && b.vy >= -1) {
+      b.umbrellaOpen = false;
+    }
+    if (b.def.id === "mainspring" && s.ignited && b.mainspringAt > 0 && s.t >= b.mainspringAt) {
+      // The wound spring unwinds over ~2.5s, twisting the whole frame.
+      // Dir right/up winds clockwise, left/down counter-clockwise.
+      if (!b.mainspringDone) {
+        b.mainspringDone = true;
+        s.mainspringReleased += 1;
+        pushEvent(s, "⚙️", "ぜんまいがほどけて回りはじめた！", "mainspring");
+        pilotSay(s, "mainspring", true);
+        s.sounds.push("clank");
+      }
+      if (s.t < b.mainspringAt + 5) {
+        const sign = b.dir === 1 || b.dir === 0 ? -1 : 1; // physics angle is CCW+
+        torque += sign * b.mass * 170;
+      }
     }
     if (b.def.id === "wheel" && b.grounded && s.ignited) {
+      // Wheel drive + landing-gear stability: rolls the rocket along
+      // the ground in its facing direction while the gear keeps the
+      // frame upright, so a heavy rocket can taxi and then lift off
+      // instead of tipping over and skidding sideways.
       const theta = b.angle - (b.dir * Math.PI) / 2;
-      fx += -Math.sin(theta) * 210;
+      fx += -Math.sin(theta) * 900;
+      // Rolling lift (ground effect): a fast taxi starts to float,
+      // so a rocket too heavy to lift straight up can still take off
+      // after a proper roll.
+      fy += Math.min(650, Math.abs(b.vx) * 34);
+      torque += -Math.sin(b.angle) * b.mass * 9;
+      torque -= b.angVel * b.mass * 1.2;
       b.angVel -= h * 6;
     }
     if (b.def.id === "firework" && b.explodeAt > 0 && s.t >= b.explodeAt) {
@@ -2159,6 +2428,34 @@ function stepPhysics(s: FlightState, h: number) {
     b.vx -= nx * damp * (wb / (wa + wb));
     b.vy -= ny * damp * (wb / (wa + wb));
   }
+  // Rubber cords pull stretched parts back together (elastic force),
+  // and joint stretch peaks are recorded for hero-condition judging.
+  for (const j of s.joints) {
+    if (j.broken) continue;
+    const a = s.bodies[j.a];
+    const b = s.bodies[j.b];
+    if (!a || !b || a.gone || b.gone) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.max(0.05, Math.hypot(dx, dy));
+    const stretch = dist / j.rest;
+    if (j.kind === "rubber") {
+      s.rubberStretchMax = Math.max(s.rubberStretchMax, stretch);
+      if (stretch > 1.25) {
+        const pull = Math.min(900, (dist - j.rest) * 260);
+        const nx = dx / dist;
+        const ny = dy / dist;
+        a.vx += (nx * pull * h) / a.mass;
+        a.vy += (ny * pull * h) / a.mass;
+        b.vx -= (nx * pull * h) / b.mass;
+        b.vy -= (ny * pull * h) / b.mass;
+      }
+    } else if (j.kind === "spring") {
+      s.springStretchMax = Math.max(s.springStretchMax, stretch);
+    } else if (j.kind === "bolt") {
+      s.boltStretchMax = Math.max(s.boltStretchMax, stretch);
+    }
+  }
   // Joint breaking under stretch.
   for (const j of s.joints) {
     if (j.broken) continue;
@@ -2215,7 +2512,28 @@ function stepPhysics(s: FlightState, h: number) {
     }
   }
 
-  // Ground.
+  // Ground. Friction is rate-based: bare parts scrape to a halt, but a
+  // cluster standing on wheels rolls freely — that difference is the
+  // wheel's whole job (taxi, rolling takeoff, cushioned landing).
+  const rollingIds = new Set<number>();
+  {
+    const groundedWheels = alive.filter((b) => !b.gone && b.def.id === "wheel" && b.y < 0.62);
+    if (groundedWheels.length > 0) {
+      const queue = groundedWheels.map((b) => b.id);
+      for (const id of queue) rollingIds.add(id);
+      while (queue.length > 0) {
+        const id = queue.pop()!;
+        for (const j of s.joints) {
+          if (j.broken) continue;
+          const other = j.a === id ? j.b : j.b === id ? j.a : -1;
+          if (other >= 0 && !rollingIds.has(other)) {
+            const ob = s.bodies[other];
+            if (ob && !ob.gone) { rollingIds.add(other); queue.push(other); }
+          }
+        }
+      }
+    }
+  }
   for (const b of alive) {
     if (b.gone) continue;
     b.grounded = false;
@@ -2224,7 +2542,11 @@ function stepPhysics(s: FlightState, h: number) {
       b.y = 0.5;
       if (impact > 3) {
         b.vy = impact * b.def.restitution;
-        if (b.def.id === "spring") b.vy += 5.5;
+        if (b.def.id === "spring") { b.vy += 5.5; if (s.ignited) s.springBounces += 1; }
+        if (b.def.id === "duck" && s.ignited) s.duckBounces += 1;
+        if (b.def.id === "wheel" && s.ignited) {
+          s.wheelImpactMax = Math.max(s.wheelImpactMax, impact);
+        }
         b.angVel += (Math.random() - 0.5) * impact * 0.35;
         burst(s, b.x, 0.15, ["#b9a888", "#8fbf6f"], 6, 3.4, 0.55, 0.12);
         if (b.def.id === "duck") s.sounds.push("squeak");
@@ -2237,9 +2559,10 @@ function stepPhysics(s: FlightState, h: number) {
       } else {
         b.vy = Math.max(0, b.vy);
       }
-      b.vx *= 0.8;
-      b.angVel *= 0.58;
-      if (Math.hypot(b.vx, b.vy) < 0.7) { b.vx *= 0.4; b.angVel *= 0.4; }
+      const rolling = rollingIds.has(b.id);
+      b.vx *= Math.max(0, 1 - (rolling ? 0.16 : 3.2) * h);
+      b.angVel *= Math.max(0, 1 - (rolling ? 1.2 : 5) * h);
+      if (!rolling && Math.hypot(b.vx, b.vy) < 0.7) { b.vx *= 0.4; b.angVel *= 0.4; }
       b.grounded = true;
     }
     if (b.y > s.maxAlt && s.ignited) { s.maxAlt = b.y; s.maxAltAt = s.t; }
@@ -2282,9 +2605,15 @@ function impactDamage(s: FlightState, b: Body, impact: number) {
   // this, a firework strapped into the frame exploded on the pad from
   // neighbour collisions before its fuse ever mattered.)
   if ((b.def.id === "firework" || b.def.id === "dynamite") && s.t < 2.5) return;
-  if (b.def.id === "balloon" && impact > 6.5) popBalloon(s, b, "風船がぶつかって割れた！");
-  else if (b.def.id === "melon" && impact > 7.5) splatMelon(s, b);
-  else if (b.def.id === "dynamite" && impact > 8.5) explode(s, b, 1600, 9.5, "ダイナマイトが衝撃で爆発！");
+  // Wheels cushion nearby landings: fragile parts survive harder hits
+  // when a wheel is close enough to take the shock.
+  const cushioned = s.bodies.some(
+    (o) => !o.gone && o.def.id === "wheel" && Math.hypot(o.x - b.x, o.y - b.y) < 4,
+  );
+  const mul = cushioned ? 1.7 : 1;
+  if (b.def.id === "balloon" && impact > 6.5 * mul) popBalloon(s, b, "風船がぶつかって割れた！");
+  else if (b.def.id === "melon" && impact > 7.5 * mul) splatMelon(s, b);
+  else if (b.def.id === "dynamite" && impact > 8.5 * mul) explode(s, b, 1600, 9.5, "ダイナマイトが衝撃で爆発！");
   else if (b.def.id === "cat" && impact > 8) {
     s.sounds.push("meow");
     pilotSay(s, "bonk", true);
@@ -2984,13 +3313,17 @@ export function drawFlight(ctx: CanvasRenderingContext2D, s: FlightState) {
     if (!a || !b || a.gone || b.gone) continue;
     const stretch = Math.hypot(b.x - a.x, b.y - a.y) / j.rest;
     const hot = Math.max(0, Math.min(1, (stretch - 1.15) / 0.9));
-    ctx.strokeStyle = mixColor([214, 196, 160], [230, 59, 46], hot);
+    ctx.strokeStyle = j.kind === "rubber"
+      ? mixColor([255, 158, 203], [230, 59, 120], hot)
+      : mixColor([214, 196, 160], [230, 59, 46], hot);
     ctx.lineWidth = Math.max(2.5, scale * 0.3 * (2 - Math.min(1.6, stretch)) * 0.8);
+    if (j.kind === "rubber") ctx.setLineDash([Math.max(3, scale * 0.14), Math.max(2, scale * 0.09)]);
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(toX(a.x), toY(a.y));
     ctx.lineTo(toX(b.x), toY(b.y));
     ctx.stroke();
+    if (j.kind === "rubber") ctx.setLineDash([]);
   }
 
   // Parts.
@@ -3018,6 +3351,24 @@ export function drawFlight(ctx: CanvasRenderingContext2D, s: FlightState) {
       ctx.arc(sx, sy - size * 0.95, size * 0.45, Math.PI, 0);
       ctx.closePath();
       ctx.fill();
+    }
+    if (b.def.id === "umbrella" && b.umbrellaOpen) {
+      // Tilted canopy: the lean is what makes it glide sideways.
+      const lean = b.dir === 1 ? 0.45 : b.dir === 3 ? -0.45 : 0.2;
+      ctx.save();
+      ctx.translate(sx, sy - size * 0.55);
+      ctx.rotate(lean);
+      ctx.fillStyle = "#3d7bd6";
+      ctx.beginPath();
+      ctx.arc(0, 0, size * 0.95, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#7ec8f7";
+      ctx.beginPath();
+      ctx.arc(0, 0, size * 0.55, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
     }
     ctx.save();
     ctx.translate(sx, sy);
@@ -3201,4 +3552,109 @@ export function drawFlight(ctx: CanvasRenderingContext2D, s: FlightState) {
   }
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
+}
+
+/**
+ * Draw the ghost rocket (same course, simultaneous flight) over the main
+ * flight view: translucent cyan, no collision, labelled so the two are
+ * never confused. Uses the main flight's camera so both share one sky.
+ */
+export function drawGhostOverlay(
+  ctx: CanvasRenderingContext2D,
+  s: FlightState,
+  ghost: FlightState,
+) {
+  const w = s.viewW;
+  const h = s.viewH;
+  const scale = s.scale;
+  const toX = (x: number) => w / 2 + (x - s.camX) * scale;
+  const toY = (y: number) => h / 2 - (y - s.camY) * scale;
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  // Ghost joints.
+  ctx.strokeStyle = "rgba(126,200,247,0.8)";
+  ctx.lineCap = "round";
+  for (const j of ghost.joints) {
+    if (j.broken) continue;
+    const a = ghost.bodies[j.a];
+    const b = ghost.bodies[j.b];
+    if (!a || !b || a.gone || b.gone) continue;
+    ctx.lineWidth = Math.max(2, scale * 0.22);
+    ctx.beginPath();
+    ctx.moveTo(toX(a.x), toY(a.y));
+    ctx.lineTo(toX(b.x), toY(b.y));
+    ctx.stroke();
+  }
+  // Ghost parts: cyan-tinted tiles with the part emoji ghosted inside.
+  let labelX = 0;
+  let labelY = 0;
+  let labelSet = false;
+  for (const b of ghost.bodies) {
+    if (b.gone) continue;
+    const sx = toX(b.x);
+    const sy = toY(b.y);
+    const size = scale * 0.98;
+    if (sx < -size * 2 || sx > w + size * 2 || sy < -size * 2 || sy > h + size * 2) continue;
+    if (!labelSet || sy < labelY) { labelX = sx; labelY = sy; labelSet = true; }
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(-b.angle);
+    ctx.fillStyle = "rgba(126,200,247,0.55)";
+    ctx.strokeStyle = "rgba(220,244,255,0.95)";
+    ctx.lineWidth = Math.max(1.4, scale * 0.05);
+    ctx.beginPath();
+    ctx.roundRect(-size / 2, -size / 2, size, size, size * 0.2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = `${size * 0.58}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (b.def.directional && b.dir !== 0) {
+      ctx.save();
+      ctx.rotate((b.dir * Math.PI) / 2);
+      ctx.fillText(b.def.emoji, 0, size * 0.03);
+      ctx.restore();
+    } else {
+      ctx.fillText(b.def.emoji, 0, size * 0.03);
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+  // Off-screen ghost indicator: an edge arrow with its altitude, so the
+  // race stays readable even when the ghost leaves the frame.
+  const gx = toX(ghost.mainX);
+  const gy = toY(ghost.mainY);
+  const onScreen = gx >= 0 && gx <= w && gy >= 0 && gy <= h;
+  ctx.save();
+  ctx.font = "800 12px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if (onScreen && labelSet) {
+    const label = "👻ゴースト";
+    const tw = ctx.measureText(label).width + 16;
+    const bx = Math.max(tw / 2 + 2, Math.min(w - tw / 2 - 2, labelX));
+    const by = Math.max(14, labelY - scale * 0.85);
+    ctx.fillStyle = "rgba(16,26,51,0.78)";
+    ctx.beginPath();
+    ctx.roundRect(bx - tw / 2, by - 11, tw, 22, 11);
+    ctx.fill();
+    ctx.fillStyle = "#a8e0e4";
+    ctx.fillText(label, bx, by + 1);
+  } else {
+    const arrow = gy < 0 ? "▲" : gy > h ? "▼" : gx < 0 ? "◀" : "▶";
+    const label = `👻${arrow} ${Math.round(ghost.mainY).toLocaleString("ja-JP")}m`;
+    const tw = ctx.measureText(label).width + 16;
+    const bx = Math.max(tw / 2 + 2, Math.min(w - tw / 2 - 2, gx));
+    const by = Math.max(14, Math.min(h - 14, gy));
+    ctx.fillStyle = "rgba(16,26,51,0.82)";
+    ctx.strokeStyle = "rgba(126,200,247,0.9)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(bx - tw / 2, by - 11, tw, 22, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#a8e0e4";
+    ctx.fillText(label, bx, by + 1);
+  }
+  ctx.restore();
 }

@@ -3,12 +3,22 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { OneScreen } from "./OneScreen";
 import { api, resetAllData, type ApiResponse } from "./api";
 import {
-ALL_STAGES, COLS, EXTRA_STAGES, MISSION, PARTS, PART_BY_ID, PRESETS, ROWS, STAGES,
-countdownLabel, createFlight, designBalance, designCost, designMass, designThrust,
-drawFlight, finishFlight, flightScore, flightTitle, missionChecks, radarState, randomDesign, stageById,
+ALL_STAGES, COLS, EXTRA_STAGES, MISSION, PARTS, PART_BY_ID, PRESETS, ROWS, STAGES, TANK_BONUS,
+countdownLabel, createFlight, designBalance, designCost, designFuel, designMass, designThrust,
+drawFlight, drawGhostOverlay, finishFlight, flightFuel, flightScore, flightTitle, missionChecks, radarState, randomDesign, stageById,
 presetDesign, stageIndex, stepFlight,
-type FlightState, type MissionCheck, type PlacedPart, type RadarState, type StageDef,
+type FlightFuel, type FlightState, type MissionCheck, type PlacedPart, type RadarState, type StageDef,
 } from "./game";
+import {
+HERO_TEMPLATES, challengeSignature, designConditionStatus, drawChallenge,
+evaluateChallenge, summarizeFlight,
+type ConditionResult, type MuchaburiChallenge,
+} from "./muchaburi";
+import {
+artisticScore, decodeDesign, encodeDesign, versusOutcome,
+type ArtScore, type VersusOutcome,
+} from "./designcode";
+import { PILOT_LINES } from "./pilot";
 import { buildAdvice, clearRank, type Advice } from "./advice";
 import {
 EMPTY_TITLE_STATS, dailyChallengeFor, evaluateDaily, rankLabel, titlesFor, todayJst,
@@ -21,22 +31,57 @@ type StageBest = ApiResponse<typeof api, "listBestFlights">["bestByStage"][numbe
 type Tool = "place" | "erase" | "rotate";
 
 const DIR_ARROWS = ["↑", "→", "↓", "←"];
-/** Vibrate only after a real user gesture (avoids console warnings). */
-function vibrate(ms: number): void {
-  try {
-    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms);
-  } catch { /* ignore */ }
-}
-
 const DIR_NAMES = ["上向き", "右向き", "下向き", "左向き"];
 const DESIGN_KEY = "rocket-moon-design-v1";
 const SOUND_KEY = "rocket-moon-sound-v1";
 const STAGE_KEY = "rocket-stage-v1";
 const ADVICE_KEY = "rocket-advice-last-v1";
 const PILOT_RECENT_KEY = "rocket-pilot-recent-v1";
+const GHOST_CODE_KEY = "rocket-ghost-code-v1";
+
+type PlayState = ApiResponse<typeof api, "listBestFlights">["playState"];
+
+interface GhostSetting {
+  stageId: string;
+  design: PlacedPart[];
+  label: string;
+}
+
+function loadGhost(): GhostSetting | null {
+  try {
+    const code = localStorage.getItem(GHOST_CODE_KEY);
+    if (!code) return null;
+    const decoded = decodeDesign(code);
+    if (!decoded.ok) return null;
+    return { stageId: decoded.stage.id, design: decoded.design, label: "保存したゴースト" };
+  } catch { return null; }
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function fmt(n: number): string {
   return Math.round(n).toLocaleString("ja-JP");
+}
+
+/** Fuel seconds for meter readouts: one decimal under 100, else whole. */
+function fmtSec(n: number): string {
+  return n >= 100 ? fmt(n) : (Math.round(n * 10) / 10).toFixed(1);
+}
+
+/** Fuel gauge colour: green -> yellow -> red as the tank drains. */
+function fuelColor(fuel: FlightFuel): string {
+  if (fuel.total <= 0) return "#8fb3e8";
+  if (fuel.ratio <= 0) return "#e63b2e";
+  if (fuel.ratio < 0.15) return "#e63b2e";
+  if (fuel.ratio < 0.35) return "#ffc93c";
+  return "#8fe388";
 }
 
 /**
@@ -125,6 +170,27 @@ interface Hud {
   pilotText: string; pilotMood: string; pilotSeq: number; hasCat: boolean;
   checks: MissionCheck[];
   radar: RadarState;
+  fuel: FlightFuel;
+  gacha: ConditionResult[] | null;
+  ghost: { alt: number; ok: number; total: number; missionClear: boolean; fuel: FlightFuel } | null;
+}
+
+interface GachaResult {
+  challenge: MuchaburiChallenge;
+  results: ConditionResult[];
+  cleared: boolean;
+  multipliedScore: number;
+}
+
+interface GhostResult {
+  outcome: VersusOutcome;
+  mineArt: ArtScore;
+  ghostArt: ArtScore;
+  ghostScore: number;
+  ghostParts: number;
+  ghostMissionClear: boolean;
+  ghostMaxAlt: number;
+  label: string;
 }
 
 interface Result {
@@ -138,6 +204,9 @@ interface Result {
   rankPoints: number; dailyDone: boolean; dailyDate: string;
   maxSpeed: number; maxDownSpeed: number; maxLateral: number;
   finishTiltDeg: number; firstExplosionSec: number;
+  fuel: FlightFuel;
+  gacha: GachaResult | null;
+  ghost: GhostResult | null;
 }
 
 export function App() {
@@ -153,6 +222,13 @@ export function App() {
   const [toast, setToast] = useState("");
   const [showHistory, setShowHistory] = useState(false);
   const [showCollection, setShowCollection] = useState(false);
+  const [showMuchaburi, setShowMuchaburi] = useState(false);
+  const [showGhost, setShowGhost] = useState(false);
+  const [ghostSetting, setGhostSetting] = useState<GhostSetting | null>(loadGhost);
+  const [ghostExportCode, setGhostExportCode] = useState("");
+  const [gachaReward, setGachaReward] = useState<{
+    newStamp: boolean; streak: number; collectionCount: number; stampCount: number;
+  } | null>(null);
   const [courseTab, setCourseTab] = useState<"planet" | "extra">(() => {
     try { return localStorage.getItem("rocket-course-tab-v1") === "extra" ? "extra" : "planet"; } catch { return "planet"; }
   });
@@ -173,6 +249,9 @@ export function App() {
       mainReached: false, heat: 0, inCloudBand: false, inHotBand: false,
       inHoverBand: false, hanabiHits: [false, false, false], maxLateral: 0,
     },
+    fuel: { remaining: 0, total: 0, ratio: 0, burning: 0 },
+    gacha: null,
+    ghost: null,
   });
   const [result, setResult] = useState<Result | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -191,6 +270,9 @@ export function App() {
   const gridBoxRef = useRef<HTMLDivElement>(null);
   const strokeRef = useRef<{ visited: Set<string> } | null>(null);
   const flightRef = useRef<FlightState | null>(null);
+  const ghostFlightRef = useRef<FlightState | null>(null);
+  const flightChallengeRef = useRef<MuchaburiChallenge | null>(null);
+  const flightGhostLabelRef = useRef("");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const canvasBoxRef = useRef<HTMLDivElement>(null);
   const savedForRef = useRef<FlightState | null>(null);
@@ -218,6 +300,18 @@ export function App() {
     dailyStreak: 0, dailyBestStreak: 0, dailyDoneCount: 0, dailyLastDate: "",
   };
   const titleStats: TitleStats = bestQuery.data?.titleStats ?? EMPTY_TITLE_STATS;
+  const playState: PlayState = bestQuery.data?.playState ?? {
+    current: null, gachaStreak: 0, gachaBestStreak: 0, gachaClearCount: 0,
+    collection: [], stamps: [],
+    ghostWins: 0, ghostLosses: 0, ghostDraws: 0, ghostWinStreak: 0, ghostBestStreak: 0,
+  };
+  const currentChallenge = playState.current as MuchaburiChallenge | null;
+  const playTitleStats = {
+    stamps: playState.stamps,
+    stampTotal: PARTS.length,
+    gachaClears: playState.gachaClearCount,
+    ghostWins: playState.ghostWins,
+  };
   const dailyDate = todayJst();
   const daily = dailyChallengeFor(
     dailyDate, ALL_STAGES.filter((st) => isStageUnlocked(st)),
@@ -287,6 +381,46 @@ export function App() {
   const recordRef = useRef(recordMutation.mutate);
   recordRef.current = recordMutation.mutate;
 
+  const drawMutation = useMutation({
+    mutationFn: (args: { challenge: MuchaburiChallenge; redraw: boolean }) =>
+      api.drawMuchaburi({
+        challenge: {
+          ...args.challenge,
+          stageId: args.challenge.stageId as "moon",
+          conditions: args.challenge.conditions.map((c) => ({
+            kind: c.kind, label: c.label, partId: c.partId, value: c.value,
+          })),
+        },
+        redraw: args.redraw,
+      }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["best-flights"] }),
+    onError: () => showToast("ガチャの保存に失敗したよ。もう一度引いてね"),
+  });
+  const completeMutation = useMutation({
+    mutationFn: (challenge: MuchaburiChallenge) => api.completeMuchaburi({
+      challengeId: challenge.id,
+      signature: challengeSignature(challenge),
+      heroPartId: challenge.heroPartId,
+    }),
+    onSuccess: (data) => {
+      setGachaReward({
+        newStamp: data.newStamp,
+        streak: data.playState.gachaStreak,
+        collectionCount: data.playState.collection.length,
+        stampCount: data.playState.stamps.length,
+      });
+      void queryClient.invalidateQueries({ queryKey: ["best-flights"] });
+    },
+  });
+  const completeRef = useRef(completeMutation.mutate);
+  completeRef.current = completeMutation.mutate;
+  const ghostRecordMutation = useMutation({
+    mutationFn: (outcome: VersusOutcome) => api.recordGhostResult({ outcome }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["best-flights"] }),
+  });
+  const ghostRecordRef = useRef(ghostRecordMutation.mutate);
+  ghostRecordRef.current = ghostRecordMutation.mutate;
+
   useEffect(() => {
     sound.enabled = soundOn;
     if (!soundOn) sound.stopFlight();
@@ -308,6 +442,23 @@ export function App() {
   }, []);
 
   const cost = designCost(design);
+  // Part-count info: total beside the budget, per-part badges on the
+  // palette, and the muchaburi parts cap / hero requirement when the
+  // current challenge is on this course. All derived from `design`, so
+  // placing, erasing, presets, restores and code imports update at once.
+  const partCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const part of design) counts.set(part.partId, (counts.get(part.partId) ?? 0) + 1);
+    return counts;
+  }, [design]);
+  const challengeHere = currentChallenge?.stageId === stage.id ? currentChallenge : null;
+  const partsCap = challengeHere?.conditions.find((c) => c.kind === "partsCap")?.value ?? null;
+  const partsCapState = partsCap === null ? null
+    : design.length > partsCap ? "over" : design.length === partsCap ? "exact" : "under";
+  const heroNeed = challengeHere ? (HERO_TEMPLATES[challengeHere.heroPartId]?.count ?? null) : null;
+  // Fuel readout for this design on this course (stage fuelMul applied):
+  // total burn seconds, consumer count, longest burn, setup warnings.
+  const fuelInfo = useMemo(() => designFuel(design, stage), [design, stage]);
   const mass = designMass(design);
   const thrust = designThrust(design);
   const twr = mass > 0 ? thrust / (mass * 9.8) : 0;
@@ -399,7 +550,7 @@ export function App() {
       const next = [...prev.filter((p) => !(p.x === x && p.y === y)), { partId: selectedPart, x, y, dir }];
       if (designCost(next) > budget) {
         showToast(`予算オーバー！（${budget}円まで）`);
-        vibrate(40);
+        navigator.vibrate?.(40);
         return prev;
       }
       if (isStrokeStart) pushUndo(prev);
@@ -465,6 +616,18 @@ export function App() {
     setFlightStage(stage);
     setFlightBestAlt(bestAlt);
     flightRef.current = flight;
+    // Muchaburi challenge applies when flying its course; the ghost
+    // flies the same course simultaneously when one is set for it.
+    flightChallengeRef.current = currentChallenge?.stageId === stage.id
+      ? currentChallenge : null;
+    if (ghostSetting && ghostSetting.stageId === stage.id) {
+      ghostFlightRef.current = createFlight(ghostSetting.design, 0, stage, []);
+      flightGhostLabelRef.current = ghostSetting.label;
+    } else {
+      ghostFlightRef.current = null;
+      flightGhostLabelRef.current = "";
+    }
+    setGachaReward(null);
     savedForRef.current = null;
     doneAtRef.current = 0;
     setResult(null);
@@ -477,17 +640,27 @@ export function App() {
     // Snapshot already-earned titles so the result can celebrate only the
     // ones this flight newly earns (retroactive titles are in the baseline).
     setTitleBaseline(bestQuery.data
-      ? titlesFor(stats, progress, bestQuery.data.totalFlights, ALL_STAGES, titleStats)
+      ? titlesFor(stats, progress, bestQuery.data.totalFlights, ALL_STAGES, titleStats, playTitleStats)
           .filter((title) => title.achieved).map((title) => title.id)
       : null);
     setHud({
       alt: 0, maxAlt: 0, score: 0, speed: 0, phase: "countdown", countdown: "3", events: [],
       pilotText: flight.pilotText, pilotMood: flight.pilotMood, pilotSeq: flight.pilotSeq,
       hasCat: flight.hasCat, checks: missionChecks(flight), radar: radarState(flight),
+      fuel: flightFuel(flight),
+      gacha: flightChallengeRef.current
+        ? evaluateChallenge(flightChallengeRef.current, summarizeFlight(flight, 0)).results
+        : null,
+      ghost: ghostFlightRef.current
+        ? {
+            alt: 0, ok: 0, total: missionChecks(ghostFlightRef.current).length,
+            missionClear: false, fuel: flightFuel(ghostFlightRef.current),
+          }
+        : null,
     });
     setFlightSeq((n) => n + 1);
     setScreen("flight");
-  }, [bestAlt, stage, bestQuery.data, stats, progress, titleStats]);
+  }, [bestAlt, stage, bestQuery.data, stats, progress, titleStats, currentChallenge, ghostSetting, playTitleStats]);
 
   useEffect(() => {
     if (screen !== "flight") return;
@@ -522,11 +695,16 @@ export function App() {
       // Game pace: physics runs a touch faster than real time so a full
       // flight to thousands of meters stays snappy to watch.
       stepFlight(flight, dt * flight.stage.pace);
+      const ghostFlight = ghostFlightRef.current;
+      if (ghostFlight && ghostFlight.phase !== "done") {
+        stepFlight(ghostFlight, dt * ghostFlight.stage.pace);
+        ghostFlight.sounds.length = 0;
+      }
       for (const name of flight.sounds.splice(0)) {
         sound.play(name);
-        if (name === "launch") vibrate(70);
-        else if (name === "boom") vibrate(90);
-        else if (name === "milestone") vibrate(25);
+        if (name === "launch") navigator.vibrate?.(70);
+        else if (name === "boom") navigator.vibrate?.(90);
+        else if (name === "milestone") navigator.vibrate?.(25);
       }
       // Continuous wind/engine bed follows speed, thrust and spin.
       sound.setFlight({
@@ -536,8 +714,10 @@ export function App() {
         active: flight.phase === "flying",
       });
       drawFlight(ctx, flight);
+      if (ghostFlight) drawGhostOverlay(ctx, flight, ghostFlight);
       if (now - hudAt > 90) {
         hudAt = now;
+        const ghostChecks = ghostFlight ? missionChecks(ghostFlight) : null;
         setHud({
           alt: flight.heroAlt,
           maxAlt: flight.maxAlt,
@@ -552,6 +732,22 @@ export function App() {
           hasCat: flight.hasCat,
           checks: missionChecks(flight),
           radar: radarState(flight),
+          fuel: flightFuel(flight),
+          gacha: flightChallengeRef.current
+            ? evaluateChallenge(
+                flightChallengeRef.current,
+                summarizeFlight(flight, flightScore(flight)),
+              ).results
+            : null,
+          ghost: ghostFlight && ghostChecks
+            ? {
+                alt: ghostFlight.mainY,
+                ok: ghostChecks.filter((c) => c.ok).length,
+                total: ghostChecks.length,
+                missionClear: ghostFlight.missionClear,
+                fuel: flightFuel(ghostFlight),
+              }
+            : null,
         });
       }
       if (flight.phase === "done" && savedForRef.current !== flight) {
@@ -598,7 +794,44 @@ export function App() {
             maxLateral: flight.maxLateral,
             finishTiltDeg: flight.mainTiltDeg,
             firstExplosionSec: flight.firstExplosionAt,
+            fuel: flight.fuelAtFinish ?? flightFuel(flight),
+            gacha: null,
+            ghost: null,
           };
+          // Muchaburi judging + ghost versus (ghost fast-forwards to its
+          // own finish so the comparison is over complete flights).
+          const summary = summarizeFlight(flight, r.score);
+          if (flightChallengeRef.current) {
+            const judged = evaluateChallenge(flightChallengeRef.current, summary);
+            r.gacha = {
+              challenge: flightChallengeRef.current,
+              results: judged.results,
+              cleared: judged.cleared,
+              multipliedScore: Math.round(r.score * flightChallengeRef.current.multiplier),
+            };
+            if (judged.cleared) completeRef.current(flightChallengeRef.current);
+          }
+          const ghostFlight = ghostFlightRef.current;
+          if (ghostFlight) {
+            let guard = 0;
+            while (ghostFlight.phase !== "done" && guard++ < 20000) {
+              stepFlight(ghostFlight, ghostFlight.stage.pace / 60);
+              ghostFlight.sounds.length = 0;
+            }
+            const ghostSummary = summarizeFlight(ghostFlight, flightScore(ghostFlight));
+            const outcome = versusOutcome(summary, ghostSummary);
+            r.ghost = {
+              outcome,
+              mineArt: artisticScore(summary, flight.stage),
+              ghostArt: artisticScore(ghostSummary, flight.stage),
+              ghostScore: ghostSummary.score,
+              ghostParts: ghostFlight.design.length,
+              ghostMissionClear: ghostSummary.missionClear,
+              ghostMaxAlt: ghostSummary.maxAlt,
+              label: flightGhostLabelRef.current,
+            };
+            ghostRecordRef.current(outcome);
+          }
           r.dailyDone = evaluateDaily(
             dailyChallengeFor(r.dailyDate, [flight.stage]),
             flight.stage,
@@ -714,7 +947,7 @@ export function App() {
     : null;
 
   const newTitles = result && saveState === "saved" && titleBaseline
-    ? titlesFor(stats, progress, bestQuery.data?.totalFlights ?? 0, ALL_STAGES, titleStats)
+    ? titlesFor(stats, progress, bestQuery.data?.totalFlights ?? 0, ALL_STAGES, titleStats, playTitleStats)
         .filter((title) => title.achieved && !titleBaseline.includes(title.id))
     : [];
 
@@ -723,7 +956,7 @@ export function App() {
       showToast(target.group === "extra"
         ? "🔒 外伝コースは冥王星ミッション制覇後に解放されるよ"
         : `🔒 ${STAGES[STAGES.findIndex((x) => x.id === target.id) - 1]!.name}をミッション制覇すると${target.name}が解放されるよ`);
-      vibrate(40);
+      navigator.vibrate?.(40);
       return;
     }
     if (target.id === stage.id) return;
@@ -746,10 +979,12 @@ export function App() {
   };
   const tabStages = courseTab === "extra" ? EXTRA_STAGES : STAGES;
 
-  // Small breathing margin only. OneScreen is exactly 100dvh tall with
-  // safe-area insets, so the column already ends above the home indicator
-  // (and, via dvh, above mobile Safari's toolbar). No extra bottom
-  // clearance: the freed height goes to bigger design-grid cells.
+  // Small breathing margin only. OneScreen's height is 100dvh minus the
+  // host header, top inset and max(bottom bar, safe-area-inset-bottom), so
+  // the column already ends above Muse's bottom bar / the home indicator
+  // (and, in a future GitHub Pages build, above Safari's toolbar via dvh).
+  // The old 84px Muse-menu clearance double-counted that and starved the
+  // design grid; the freed height now goes to bigger grid cells.
   const bottomSpacer = <div aria-hidden className="h-2 shrink-0" />;
 
   return (
@@ -773,6 +1008,23 @@ export function App() {
                 </div>
                 <span className={`shrink-0 text-[12px] font-extrabold tabular-nums ${overBudget ? "text-[#ff8a7a]" : ""}`}>
                   {cost}/{budget}円
+                </span>
+                <span
+                  role="status"
+                  aria-label={partsCap === null
+                    ? `現在のパーツ総数 ${design.length}個`
+                    : `現在のパーツ総数 ${design.length}個、無茶振りの上限 ${partsCap}個${partsCapState === "over" ? `、${design.length - partsCap}個超過` : partsCapState === "exact" ? "、上限ちょうどで達成" : `、あと${partsCap - design.length}個まで`}`}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] font-black leading-tight tabular-nums ${
+                    partsCapState === "over"
+                      ? "bg-[#e63b2e] text-white"
+                      : partsCapState === "exact"
+                        ? "bg-[#3f9e4d] text-white"
+                        : "bg-white/10 text-[#c9d6f2]"
+                  }`}
+                >
+                  {partsCap === null
+                    ? <>🧩パーツ <b className="text-white">{design.length}個</b></>
+                    : <>🧩パーツ {design.length}/上限{partsCap}個{partsCapState === "over" ? " ⚠️" : partsCapState === "exact" ? " ✓" : ""}</>}
                 </span>
               </div>
             </div>
@@ -802,23 +1054,55 @@ export function App() {
             </button>
           </div>
 
-          {/* Course tabs: planet tour / extra courses. */}
-          <div className="flex gap-1 px-3 pt-0.5" role="tablist" aria-label="コースの種類">
+          {/* Course tabs: planet tour / extra courses, plus the muchaburi
+              gacha and ghost-versus entries in the same row (grid height
+              is untouched). */}
+          <div className="flex gap-1 px-3 pt-0.5" role="tablist" aria-label="コースの種類と遊びモード">
             <button
               type="button" role="tab" aria-selected={courseTab === "planet"}
               aria-label={`惑星制覇コース（制覇${conquered}/9）`}
               onClick={() => switchTab("planet")}
-              className={`h-7 min-h-0 flex-1 rounded-full text-[11px] font-black active:scale-95 ${courseTab === "planet" ? "bg-[#ffc93c] text-[#23202b]" : "bg-white/10 text-[#c9d6f2]"}`}
+              className={`h-7 min-h-0 flex-1 whitespace-nowrap rounded-full text-[11px] font-black active:scale-95 ${courseTab === "planet" ? "bg-[#ffc93c] text-[#23202b]" : "bg-white/10 text-[#c9d6f2]"}`}
             >
-              🪐 惑星制覇 {conquered}/9
+              🪐惑星 {conquered}/9
             </button>
             <button
               type="button" role="tab" aria-selected={courseTab === "extra"}
               aria-label={extraUnlocked ? `外伝コース（制覇${extraConquered}/6）` : "外伝コース（冥王星ミッション制覇後に解放）"}
               onClick={() => switchTab("extra")}
-              className={`h-7 min-h-0 flex-1 rounded-full text-[11px] font-black active:scale-95 ${courseTab === "extra" ? "bg-[#ff7bac] text-[#23202b]" : "bg-white/10 text-[#c9d6f2]"}`}
+              className={`h-7 min-h-0 flex-1 whitespace-nowrap rounded-full text-[11px] font-black active:scale-95 ${courseTab === "extra" ? "bg-[#ff7bac] text-[#23202b]" : "bg-white/10 text-[#c9d6f2]"}`}
             >
-              {extraUnlocked ? `✨ 外伝コース ${extraConquered}/6` : "🔒 外伝コース"}
+              {extraUnlocked ? `✨外伝 ${extraConquered}/6` : "🔒外伝"}
+            </button>
+            <button
+              type="button"
+              aria-label={currentChallenge
+                ? `猫の無茶振りガチャ：${stageById(currentChallenge.stageId).shortName}で${currentChallenge.rarity}の挑戦中。スタンプ${playState.stamps.length}/${PARTS.length}`
+                : "猫の無茶振りガチャを開く"}
+              onClick={() => { sound.play("click"); setShowMuchaburi(true); }}
+              className="relative h-7 min-h-0 flex-1 whitespace-nowrap rounded-full bg-[#7a4a12] text-[11px] font-black text-[#ffc93c] active:scale-95"
+            >
+              🎰無茶振り
+              {currentChallenge && (
+                <span aria-hidden className="absolute -right-0.5 -top-1 rounded-full bg-[#e63b2e] px-1 text-[8px] font-black leading-tight text-white">
+                  {currentChallenge.rarity}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              aria-label={ghostSetting
+                ? `ゴースト対戦：${stageById(ghostSetting.stageId).shortName}にゴースト設定中。設計図コードもここ`
+                : "ゴースト対戦と設計図コードを開く"}
+              onClick={() => { sound.play("click"); setGhostExportCode(""); setShowGhost(true); }}
+              className="relative h-7 min-h-0 flex-1 whitespace-nowrap rounded-full bg-[#274b73] text-[11px] font-black text-[#a8e0e4] active:scale-95"
+            >
+              👻ゴースト
+              {ghostSetting && (
+                <span aria-hidden className="absolute -right-0.5 -top-1 rounded-full bg-[#3d7bd6] px-1 text-[8px] font-black leading-tight text-white">
+                  ON
+                </span>
+              )}
             </button>
           </div>
 
@@ -885,13 +1169,24 @@ export function App() {
           </div>
 
           {/* Stats strip */}
-          <div className="flex items-center justify-between gap-1 px-3 pt-0.5 text-[11px] font-bold leading-tight text-[#c9d6f2]">
-            <span className="whitespace-nowrap">重さ <b className="text-white tabular-nums">{mass}</b></span>
-            <span className="whitespace-nowrap">推力比 <b className={`tabular-nums ${twr >= 1 ? "text-[#8fe388]" : "text-[#ff8a7a]"}`}>{twr.toFixed(2)}</b></span>
-            <span className="whitespace-nowrap" style={{ color: stability.color }}>{stability.label}</span>
-            <span className="whitespace-nowrap">パーツ <b className="text-white tabular-nums">{design.length}</b></span>
+          <div className="flex items-center justify-between gap-1 overflow-hidden px-3 pt-0.5 text-[10.5px] font-bold leading-tight text-[#c9d6f2]">
+            <span className="shrink-0 whitespace-nowrap">重さ <b className="text-white tabular-nums">{mass}</b></span>
+            <span className="shrink-0 whitespace-nowrap">推力比 <b className={`tabular-nums ${twr >= 1 ? "text-[#8fe388]" : "text-[#ff8a7a]"}`}>{twr.toFixed(2)}</b></span>
+            <span className="shrink-0 whitespace-nowrap" style={{ color: stability.color }}>{stability.label}</span>
+            <span
+              role="status"
+              aria-label={fuelInfo.consumers === 0
+                ? `燃料を使うパーツなし${fuelInfo.tanks > 0 ? `、燃料タンク${fuelInfo.tanks}個だけでは飛べません` : ""}`
+                : `燃料合計${fmtSec(fuelInfo.totalSeconds)}秒分、燃料を使うパーツ${fuelInfo.consumers}個、タンク${fuelInfo.tanks}個、推定燃焼時間は最長${fmtSec(fuelInfo.longestBurn)}秒${fuelInfo.warning ? `。${fuelInfo.warning}` : ""}`}
+              title="燃料はパーツごとの燃焼秒数の合計（このコースの燃料性能込み）"
+              className={`shrink-0 whitespace-nowrap tabular-nums ${fuelInfo.warning ? "text-[#ffc93c]" : ""}`}
+            >
+              ⛽{fuelInfo.consumers === 0
+                ? <b className="text-[#8fb3e8]">燃料なし</b>
+                : <><b className="text-white">{fmtSec(fuelInfo.totalSeconds)}秒分</b>・消費{fuelInfo.consumers}個</>}
+            </span>
             {bestScore !== undefined && (
-              <span className="whitespace-nowrap text-[#ffc93c]">ベスト <b className="tabular-nums">{fmt(bestScore)}点</b></span>
+              <span className="min-w-0 truncate whitespace-nowrap text-[#ffc93c]">ベスト <b className="tabular-nums">{fmt(bestScore)}点</b></span>
             )}
           </div>
 
@@ -908,6 +1203,34 @@ export function App() {
                 >
                   {toast}
                 </span>
+              ) : currentChallenge ? (
+                <button
+                  type="button"
+                  onClick={() => { sound.play("click"); setShowMuchaburi(true); }}
+                  aria-label={`無茶振り挑戦中：${stageById(currentChallenge.stageId).shortName} ${currentChallenge.conditions.map((c) => c.label).join("、")}。ガチャを開く`}
+                  className="block min-h-0 max-w-full truncate text-left text-[11px] font-extrabold leading-tight text-[#ff9ecb]"
+                >
+                  🎰{currentChallenge.rarity} {stageById(currentChallenge.stageId).shortName}：
+                  {PART_BY_ID.get(currentChallenge.heroPartId)?.emoji}
+                  {PART_BY_ID.get(currentChallenge.heroPartId)?.name}が主役
+                  {partsCap !== null && (
+                    <span className={partsCapState === "over" ? "text-[#ff8a7a]" : partsCapState === "exact" ? "text-[#8fe388]" : "text-white"}>
+                      ・🧩{design.length}/上限{partsCap}個{partsCapState === "over" ? "⚠️" : partsCapState === "exact" ? "✓" : ""}
+                    </span>
+                  )}
+                  {currentChallenge.stageId === stage.id ? "（このコースで挑戦中）" : "（コースが違うよ）"}
+                  {playState.gachaStreak > 0 ? ` 🔥${playState.gachaStreak}連続` : ""}
+                </button>
+              ) : ghostSetting ? (
+                <button
+                  type="button"
+                  onClick={() => { sound.play("click"); setShowGhost(true); }}
+                  aria-label={`ゴースト設定中：${stageById(ghostSetting.stageId).shortName}。ゴースト対戦を開く`}
+                  className="block min-h-0 max-w-full truncate text-left text-[11px] font-extrabold leading-tight text-[#a8e0e4]"
+                >
+                  👻 {stageById(ghostSetting.stageId).shortName}にゴースト設定中
+                  {ghostSetting.stageId === stage.id ? "（発射で対戦！）" : "（コースが違うよ）"}
+                </button>
               ) : daily ? (
                 <button
                   type="button"
@@ -1091,30 +1414,76 @@ export function App() {
             <span className="shrink-0 font-extrabold">
               {tool === "erase" ? "🧽 消しゴム" : tool === "rotate" ? "🔄 回す" : `${selectedDef.emoji} ${selectedDef.name}`}
             </span>
-            <span className="min-w-0 truncate text-[#c9d6f2]">
+            <span className="min-w-0 flex-1 truncate text-[#c9d6f2]">
               {tool === "erase"
                 ? "なぞったパーツを消す"
                 : tool === "rotate"
                   ? "推力パーツをタップで向き変更"
                   : `${selectedDef.desc}${selectedDef.directional ? `（${DIR_NAMES[dir]}）` : ""}`}
             </span>
+            {fuelInfo.warning ? (
+              <span
+                role="alert"
+                className="shrink-0 whitespace-nowrap rounded-full bg-[#e63b2e] px-1.5 py-0.5 text-[10px] font-black leading-tight text-white"
+              >
+                {fuelInfo.warning}
+              </span>
+            ) : fuelInfo.consumers > 0 ? (
+              <span
+                role="status"
+                aria-label={`推定燃焼時間：最後の推力が止まるまで約${fmtSec(fuelInfo.longestBurn)}秒（タンク${fuelInfo.tanks}個）`}
+                title="推定燃焼時間（最後の推力が止まるまで）"
+                className="shrink-0 whitespace-nowrap rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-black leading-tight text-[#ffc93c] tabular-nums"
+              >
+                ⛽最長{fmtSec(fuelInfo.longestBurn)}秒
+              </span>
+            ) : null}
           </div>
 
           {/* Parts palette */}
           <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-[1px] pt-[1px]" aria-label="パーツ棚">
             {PARTS.map((p) => {
               const active = tool === "place" && selectedPart === p.id;
+              const used = partCounts.get(p.id) ?? 0;
+              const isHero = challengeHere?.heroPartId === p.id && heroNeed !== null;
+              const heroMet = isHero && used >= (heroNeed ?? 0);
+              const fuelNote = p.id === "tank"
+                ? "。燃料タンク：エンジン全部の燃焼+4秒、ブースター全部+2秒（1個あたり）"
+                : p.fuel > 0
+                  ? `。燃料消費あり：基本${p.fuel}秒分${TANK_BONUS[p.id] ? `、タンク1個で+${TANK_BONUS[p.id]}秒` : "、タンクでは伸びない"}`
+                  : "。燃料なし";
               return (
                 <button
                   key={p.id}
                   type="button"
-                  aria-label={`${p.name} ${p.cost}円`}
+                  aria-label={`${p.name} ${p.cost}円、現在の設計で${used}個使用中${fuelNote}${isHero ? `。無茶振りの主役で${heroNeed}個以上必要、${heroMet ? "達成中" : `あと${(heroNeed ?? 0) - used}個`}` : ""}`}
                   aria-pressed={active}
                   onClick={() => { setSelectedPart(p.id); setTool("place"); sound.play("click"); }}
-                  className={`flex w-[56px] shrink-0 flex-col items-center rounded-xl border-2 px-0.5 py-[1px] active:scale-95 ${
+                  className={`relative flex w-[56px] shrink-0 flex-col items-center rounded-xl border-2 px-0.5 py-[1px] active:scale-95 ${
                     active ? "border-[#ffc93c] bg-[#fff3d6] text-[#23202b]" : "border-white/10 bg-white/[0.07] text-[#fff8ec]"
-                  }`}
+                  } ${isHero && !active ? "border-[#ff7bac]" : ""}`}
                 >
+                  {(p.fuel > 0 || p.id === "tank") && (
+                    <span
+                      aria-hidden
+                      title={p.id === "tank" ? "エンジン+4秒・ブースター+2秒/個" : `燃料消費：基本${p.fuel}秒分`}
+                      className="absolute left-0.5 top-0.5 z-10 whitespace-nowrap rounded-full bg-[#7a4a12] px-1 text-[8.5px] font-black leading-[14px] text-[#ffc93c] ring-1 ring-[#ffc93c]/50"
+                    >
+                      {p.id === "tank" ? "⛽+4秒" : "⛽"}
+                    </span>
+                  )}
+                  {(used > 0 || isHero) && (
+                    <span
+                      aria-hidden
+                      className={`absolute right-0.5 top-0.5 z-10 whitespace-nowrap rounded-full px-1 text-[9px] font-black leading-[14px] tabular-nums ${
+                        isHero
+                          ? heroMet ? "bg-[#3f9e4d] text-white" : "bg-[#e63b2e] text-white"
+                          : "bg-[#101a33] text-[#ffc93c] ring-1 ring-white/35"
+                      }`}
+                    >
+                      {isHero ? `${used}/${heroNeed}${heroMet ? "✓" : ""}` : `×${used}`}
+                    </span>
+                  )}
                   <span className="text-[17px] leading-none">{p.emoji}</span>
                   <span className="w-full truncate text-center text-[10px] font-extrabold leading-tight">{p.name}</span>
                   <span className={`text-[10px] font-bold leading-tight tabular-nums ${active ? "text-[#b3541e]" : "text-[#ffc93c]"}`}>
@@ -1139,7 +1508,7 @@ export function App() {
                 const design = presetDesign(preset.id, stage);
                 replaceDesign(
                   design,
-                  `${preset.name}をセットしたよ（${designCost(design)}円・残り${budget - designCost(design)}円で改良してね）`,
+                  `${preset.name}をセットしたよ（🧩${design.length}パーツ・${designCost(design)}円・残り${budget - designCost(design)}円で改良してね）`,
                 );
               }}
             >
@@ -1149,7 +1518,7 @@ export function App() {
               ))}
             </select>
             <button type="button" aria-label="おまかせで組み立てる"
-              onClick={() => replaceDesign(randomDesign(budget), "おまかせ暴走ロケット完成！")}
+              onClick={() => { const d = randomDesign(budget); replaceDesign(d, `おまかせ暴走ロケット完成！（🧩${d.length}パーツ・${designCost(d)}円）`); }}
               className="h-9 shrink-0 rounded-xl bg-white/10 px-1.5 text-[11px] font-extrabold active:scale-95">🎲 おまかせ</button>
             <button type="button" aria-label={`向きを変える。今は${DIR_NAMES[dir]}`}
               onClick={() => { setDir((d) => (d + 1) % 4); sound.play("click"); }}
@@ -1226,6 +1595,59 @@ export function App() {
               </button>
             )}
           </div>
+          {/* Fuel meter: full-width bar under the HUD, outside the canvas
+              so it never covers the rocket, radar or angle dial. Colour
+              shifts green -> yellow -> red; empty is called out. */}
+          <div className="shrink-0 px-3 pt-1.5">
+            {(() => {
+              const fuel = hud.fuel;
+              const pct = Math.round(fuel.ratio * 100);
+              const empty = fuel.total > 0 && fuel.ratio <= 0;
+              const low = fuel.total > 0 && !empty && fuel.ratio < 0.35;
+              const color = fuelColor(fuel);
+              return (
+                <div
+                  role="status"
+                  aria-label={fuel.total <= 0
+                    ? "燃料なし（燃料を使うパーツがありません）"
+                    : empty
+                      ? "燃料が空になりました。あとは惰性で進みます"
+                      : `燃料残量${pct}%、${fmtSec(fuel.remaining)}秒分/${fmtSec(fuel.total)}秒分${low ? "、少なくなっています" : ""}`}
+                  className="flex items-center gap-2 rounded-xl bg-white/[0.08] px-2.5 py-1"
+                >
+                  <span className={`shrink-0 whitespace-nowrap text-[11px] font-black ${empty ? "text-[#ff8a7a] motion-safe:animate-pulse" : ""}`}>
+                    {fuel.total <= 0 ? "⛽燃料なし" : empty ? "⛽燃料切れ！" : "⛽燃料"}
+                  </span>
+                  <div aria-hidden className="relative h-3 min-w-0 flex-1 overflow-hidden rounded-full bg-white/15">
+                    <div
+                      className="h-full rounded-full transition-[width] duration-150"
+                      style={{ width: `${fuel.ratio * 100}%`, background: color }}
+                    />
+                    {[25, 50, 75].map((tick) => (
+                      <span
+                        key={tick}
+                        className="absolute top-0 h-full w-px bg-[#101a33]/50"
+                        style={{ left: `${tick}%` }}
+                      />
+                    ))}
+                  </div>
+                  <span
+                    className={`shrink-0 whitespace-nowrap text-[13px] font-black tabular-nums ${empty ? "motion-safe:animate-pulse" : ""}`}
+                    style={{ color }}
+                  >
+                    {fuel.total <= 0 ? "—" : `${low ? "⚠️" : ""}${pct}%`}
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap text-[10px] font-bold tabular-nums text-[#c9d6f2]">
+                    {fuel.total <= 0
+                      ? "消費パーツなし"
+                      : empty
+                        ? "あとは惰性"
+                        : `${fmtSec(fuel.remaining)}/${fmtSec(fuel.total)}秒分`}
+                  </span>
+                </div>
+              );
+            })()}
+          </div>
           {/* Flight view + vertical Moon gauge beside it (Earth at the
               bottom, Moon at the top) so climbing reads as climbing. The
               gauge sits outside the canvas: it never covers the rocket. */}
@@ -1299,12 +1721,45 @@ export function App() {
                     <div className="text-[22px] font-black leading-none tabular-nums">{fmt(result.score)}</div>
                   </div>
                 </div>
-                <div className="mt-2 grid grid-cols-5 gap-1 text-center text-[11px] font-bold">
+                <div className="mt-2 grid grid-cols-6 gap-1 text-center text-[10.5px] font-bold">
+                  {(() => {
+                    const cap = result.gacha?.challenge.conditions.find((c) => c.kind === "partsCap")?.value ?? null;
+                    const n = result.design.length;
+                    return (
+                      <div
+                        className={`rounded-lg py-1 ${cap === null ? "bg-[#f3e8cf]" : n > cap ? "bg-[#fde3de] text-[#a3271a]" : n === cap ? "bg-[#e8f3e2] text-[#2e5b26]" : "bg-[#f3e8cf]"}`}
+                        aria-label={cap === null ? `使用パーツ合計 ${n}個` : `使用パーツ合計 ${n}個、無茶振りの上限 ${cap}個${n > cap ? "、超過" : n === cap ? "、上限ちょうど" : ""}`}
+                      >
+                        🧩 パーツ<br />
+                        <span className="text-[13px] tabular-nums">{cap === null ? `${n}個` : `${n}/${cap}個`}</span>
+                      </div>
+                    );
+                  })()}
                   <div className="rounded-lg bg-[#f3e8cf] py-1">🌀 回転<br /><span className="text-[13px] tabular-nums">{result.rotations.toFixed(1)}</span></div>
                   <div className="rounded-lg bg-[#f3e8cf] py-1">🧩 脱落<br /><span className="text-[13px] tabular-nums">{result.detachments}</span></div>
                   <div className="rounded-lg bg-[#f3e8cf] py-1">💥 爆発<br /><span className="text-[13px] tabular-nums">{result.explosions}</span></div>
                   <div className="rounded-lg bg-[#f3e8cf] py-1">🔧 故障<br /><span className="text-[13px] tabular-nums">{result.faults}</span></div>
                   <div className="rounded-lg bg-[#f3e8cf] py-1">⏱️ 飛行<br /><span className="text-[13px] tabular-nums">{result.duration.toFixed(0)}秒</span></div>
+                </div>
+                <div
+                  className="mt-1.5 flex items-center gap-2 rounded-lg bg-[#f3e8cf] px-2 py-1.5"
+                  role="status"
+                  aria-label={result.fuel.total <= 0
+                    ? "燃料なし（燃料を使うパーツがありませんでした）"
+                    : `飛行終了時の燃料残量${Math.round(result.fuel.ratio * 100)}%、${fmtSec(result.fuel.remaining)}秒分/${fmtSec(result.fuel.total)}秒分`}
+                >
+                  <span className="shrink-0 whitespace-nowrap text-[11px] font-black">⛽ 燃料残量</span>
+                  <div aria-hidden className="relative h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[#e3d3ae]">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${result.fuel.ratio * 100}%`, background: fuelColor(result.fuel) }}
+                    />
+                  </div>
+                  <span className="shrink-0 whitespace-nowrap text-[12px] font-black tabular-nums" style={{ color: result.fuel.total > 0 && result.fuel.ratio <= 0 ? "#c22e20" : undefined }}>
+                    {result.fuel.total <= 0
+                      ? "燃料なし"
+                      : `${Math.round(result.fuel.ratio * 100)}%（${fmtSec(result.fuel.remaining)}/${fmtSec(result.fuel.total)}秒分）${result.fuel.ratio <= 0 ? "・空っぽ" : ""}`}
+                  </span>
                 </div>
                 <div className="mt-2 rounded-lg bg-[#fff3d6] px-2 py-1.5">
                   <div className="text-[11px] font-black">
@@ -1329,6 +1784,62 @@ export function App() {
                     </div>
                   )}
                 </div>
+                {result.gacha && (
+                  <div className={`mt-2 rounded-lg px-2 py-1.5 ${result.gacha.cleared ? "bg-[#5b2a4a] text-[#ffe3f1]" : "bg-[#fdeeda] text-[#7a4a12]"}`}>
+                    <div className="flex flex-wrap items-baseline gap-x-2 text-[12px] font-black">
+                      <span>🎰 無茶振り{result.gacha.challenge.rarity}（×{result.gacha.challenge.multiplier}）</span>
+                      <span>{result.gacha.cleared ? "クリア！🎉" : "未クリア…挑戦は残ってるよ"}</span>
+                      <span className="tabular-nums">倍率込み {fmt(result.gacha.multipliedScore)}点</span>
+                    </div>
+                    <div className="mt-1 flex flex-col gap-0.5">
+                      {result.gacha.results.map((c, i) => (
+                        <div key={i} className="text-[11px] font-bold leading-snug">
+                          {c.ok ? "✓" : "✗"} {c.label}（{c.detail}）
+                        </div>
+                      ))}
+                    </div>
+                    {result.gacha.cleared && (
+                      <div className="mt-1 text-[11.5px] font-black">
+                        {gachaReward
+                          ? `${gachaReward.newStamp ? `🐾 ${PART_BY_ID.get(result.gacha.challenge.heroPartId)?.name}のスタンプ獲得！` : "🐾 スタンプ済みアイテム"}（${gachaReward.stampCount}/${PARTS.length}）・🔥${gachaReward.streak}連続クリア・コレクション${gachaReward.collectionCount}種`
+                          : "記録中…"}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {result.ghost && (
+                  <div className="mt-2 rounded-lg bg-[#274b73] px-2 py-1.5 text-[#e2ecf9]">
+                    <div className="flex flex-wrap items-baseline gap-x-2 text-[12px] font-black">
+                      <span>👻 ゴースト対戦</span>
+                      <span>
+                        {result.ghost.outcome === "win" ? "勝ち！🏆" : result.ghost.outcome === "lose" ? "負け…次こそ！" : "引き分け"}
+                      </span>
+                      <span className="text-[11px] font-bold text-[#a8e0e4]">
+                        自分{fmt(result.score)}点{result.missionClear ? "・制覇" : ""} vs ゴースト{fmt(result.ghost.ghostScore)}点
+                        {result.ghost.ghostMissionClear ? "・制覇" : `・最高${fmt(result.ghost.ghostMaxAlt)}m`}
+                        ・🧩パーツ 自分{result.design.length}個/ゴースト{result.ghost.ghostParts}個
+                      </span>
+                    </div>
+                    <div className="mt-1 grid grid-cols-2 gap-1 text-[10.5px] font-bold leading-snug">
+                      {([
+                        ["🚀自分", result.ghost.mineArt],
+                        ["👻ゴースト", result.ghost.ghostArt],
+                      ] as const).map(([label, art]) => (
+                        <div key={label} className="rounded-md bg-white/10 px-1.5 py-1">
+                          <div className="font-black">{label} 芸術点 {art.total}/100</div>
+                          <div className="tabular-nums">
+                            回転{art.spin}・爆発{art.boom}・姿勢{art.landing}・種類{art.variety}・ドラマ{art.drama}
+                          </div>
+                          <div>🐱「{art.comment}」</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-1 text-[11px] font-bold text-[#a8e0e4]">
+                      通算 {playState.ghostWins}勝{playState.ghostLosses}敗{playState.ghostDraws}分
+                      {playState.ghostWinStreak > 1 ? `・🔥${playState.ghostWinStreak}連勝中` : ""}
+                    </div>
+                  </div>
+                )}
                 <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-white px-2 py-1.5">
                   <span className="shrink-0 text-[20px] leading-none" aria-hidden>{result.pilotMood}</span>
                   <div className="min-w-0">
@@ -1486,6 +1997,47 @@ export function App() {
                 );
               })()}
             </div>
+            {hud.gacha && (
+              <div className="shrink-0 px-3 pt-1" aria-label="無茶振り条件の達成状況">
+                <div className="grid grid-cols-3 gap-1">
+                  {hud.gacha.map((c, i) => (
+                    <span
+                      key={i}
+                      className={`truncate rounded-lg px-1.5 py-[3px] text-center text-[10px] font-extrabold leading-tight ${
+                        c.ok ? "bg-[#5b2a4a] text-[#ff9ecb]" : "bg-white/[0.10] text-[#c9d6f2]"
+                      }`}
+                      aria-label={`${c.label}（${c.detail}）`}
+                    >
+                      {c.ok ? "✓" : "🎰"} {c.detail}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {hud.ghost && (
+              <div
+                className="shrink-0 px-3 pt-1"
+                aria-label={`ゴースト比較：自分${fmt(hud.alt)}メートル、ゴースト${fmt(hud.ghost.alt)}メートル、条件達成はゴースト${hud.ghost.ok}/${hud.ghost.total}、ゴーストの燃料残量${hud.ghost.fuel.total > 0 ? `${Math.round(hud.ghost.fuel.ratio * 100)}%` : "なし"}`}
+              >
+                <div className="flex items-center justify-between gap-1 overflow-hidden rounded-lg bg-[#274b73]/70 px-2 py-[3px] text-[10px] font-extrabold leading-tight text-[#a8e0e4] tabular-nums">
+                  <span className="shrink-0 whitespace-nowrap">🚀自分 {fmt(hud.alt)}m</span>
+                  <span className="shrink-0 whitespace-nowrap">{hud.alt >= hud.ghost.alt ? "リード中！" : "追いかけ中…"}</span>
+                  <span className="shrink-0 whitespace-nowrap">👻{fmt(hud.ghost.alt)}m・条件{hud.ghost.ok}/{hud.ghost.total}{hud.ghost.missionClear ? "・制覇" : ""}</span>
+                  <span className="flex shrink-0 items-center gap-1 whitespace-nowrap" aria-hidden>
+                    ⛽
+                    <span className="relative h-1.5 w-9 overflow-hidden rounded-full bg-white/20">
+                      <span
+                        className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-150"
+                        style={{ width: `${hud.ghost.fuel.ratio * 100}%`, background: fuelColor(hud.ghost.fuel) }}
+                      />
+                    </span>
+                    <span style={{ color: fuelColor(hud.ghost.fuel) }}>
+                      {hud.ghost.fuel.total > 0 ? `${Math.round(hud.ghost.fuel.ratio * 100)}%` : "なし"}
+                    </span>
+                  </span>
+                </div>
+              </div>
+            )}
             {/* Pilot impressions as a full-width strip: the line wraps
                 over two lines instead of being cut off. */}
             <div className="shrink-0 px-3 pt-1.5">
@@ -1533,11 +2085,67 @@ export function App() {
         </>
       )}
 
+      {showMuchaburi && (
+        <MuchaburiDrawer
+          playState={playState}
+          challenge={currentChallenge}
+          design={design}
+          currentStage={stage}
+          unlockedStages={ALL_STAGES.filter((st) => isStageUnlocked(st))}
+          drawing={drawMutation.isPending}
+          onDraw={(challenge, redraw) => drawMutation.mutate({ challenge, redraw })}
+          onPickStage={(st) => {
+            setShowMuchaburi(false);
+            setCourseTab(st.group);
+            selectStage(st);
+          }}
+          onClose={() => setShowMuchaburi(false)}
+        />
+      )}
+      {showGhost && (
+        <GhostDrawer
+          playState={playState}
+          currentStage={stage}
+          currentDesign={design}
+          bestFlight={stageBest?.flights[0] ?? null}
+          ghostSetting={ghostSetting}
+          exportCode={ghostExportCode}
+          onSetGhost={(setting) => {
+            setGhostSetting(setting);
+            try {
+              if (setting) {
+                localStorage.setItem(GHOST_CODE_KEY, encodeDesign(setting.stageId, setting.design));
+              } else {
+                localStorage.removeItem(GHOST_CODE_KEY);
+              }
+            } catch { /* ignore */ }
+            showToast(setting
+              ? `👻 ${stageById(setting.stageId).shortName}にゴーストを設定したよ。発射で同時飛行！`
+              : "ゴーストを解除したよ");
+          }}
+          onUseDesign={(st, imported) => {
+            pushUndo(design);
+            setDesign(imported);
+            setCourseTab(st.group);
+            setStageId(st.id);
+            setScreen("build");
+            setShowGhost(false);
+            showToast(`${st.emoji}${st.shortName}の設計を読み込んだよ（🧩${imported.length}パーツ・${designCost(imported)}円）`);
+          }}
+          onPickStage={(st) => {
+            setShowGhost(false);
+            setCourseTab(st.group);
+            selectStage(st);
+          }}
+          onClose={() => setShowGhost(false)}
+        />
+      )}
       {showCollection && (
         <CollectionDrawer
           progress={progress}
           stats={stats}
           titleStats={titleStats}
+          playState={playState}
           totalFlights={bestQuery.data?.totalFlights ?? 0}
           daily={daily}
           dailyDoneToday={dailyDoneToday}
@@ -1569,9 +2177,14 @@ export function App() {
             setStageId(dest.id);
             setScreen("build");
             setShowHistory(false);
-            showToast(`${dest.emoji}${dest.name}の設計を復元したよ（予算${dest.budget}円）。改良して再挑戦！`);
+            showToast(`${dest.emoji}${dest.name}の設計を復元したよ（🧩${flight.design.length}パーツ・予算${dest.budget}円）。改良して再挑戦！`);
           }}
           onCleared={() => void queryClient.invalidateQueries({ queryKey: ["best-flights"] })}
+          onCode={(flight) => {
+            setGhostExportCode(encodeDesign(flight.stageId || "moon", flight.design));
+            setShowHistory(false);
+            setShowGhost(true);
+          }}
         />
       )}
     </OneScreen>
@@ -2004,6 +2617,7 @@ function HistoryDrawer(props: {
   onClose: () => void;
   onRestore: (flight: BestFlight) => void;
   onCleared: () => void;
+  onCode: (flight: BestFlight) => void;
 }) {
   const [confirmClear, setConfirmClear] = useState(false);
   const [histTab, setHistTab] = useState<"planet" | "extra">(
@@ -2169,25 +2783,38 @@ function HistoryDrawer(props: {
                       🌀{flight.rotations.toFixed(1)}回転 ・ 🧩脱落{flight.detachments} ・ 💥爆発{flight.explosions} ・ 🔧故障{flight.faults} ・ ⏱️{flight.durationSec.toFixed(0)}秒
                     </div>
                     <div className="text-[11px] font-bold text-[#8a7a5c]">
-                      {flight.cost > 0 ? `${flight.cost}円の設計 ・ ` : ""}
+                      {flight.cost > 0 ? `${flight.cost}円・🧩${flight.design.length}パーツの設計 ・ ` : `🧩${flight.design.length}パーツの設計 ・ `}
                       {new Date(flight.createdAt).toLocaleString("ja-JP", {
                         month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
                       })}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
+                      <span className="rounded-full bg-[#23202b] px-1.5 py-0.5 text-[10px] font-black text-[#ffc93c] tabular-nums">
+                        🧩 合計{flight.design.length}個
+                      </span>
                       {partsSummary(flight.design).map((s) => (
                         <span key={s.name} className="rounded-full bg-[#f3e8cf] px-1.5 py-0.5 text-[10px] font-extrabold">
                           {s.emoji}{s.name}×{s.count}
                         </span>
                       ))}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => props.onRestore(flight)}
-                      className="mt-2 h-9 rounded-xl bg-[#e63b2e] px-3 text-[12px] font-black text-white shadow-[0_3px_0_#9c2318] active:translate-y-0.5 active:shadow-none"
-                    >
-                      🔧 この設計を復元する
-                    </button>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => props.onRestore(flight)}
+                        className="h-9 rounded-xl bg-[#e63b2e] px-3 text-[12px] font-black text-white shadow-[0_3px_0_#9c2318] active:translate-y-0.5 active:shadow-none"
+                      >
+                        🔧 この設計を復元する
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => props.onCode(flight)}
+                        aria-label="この設計の設計図コードとゴースト対戦を開く"
+                        className="h-9 rounded-xl bg-[#274b73] px-3 text-[12px] font-black text-[#a8e0e4] active:scale-95"
+                      >
+                        📋コード/👻
+                      </button>
+                    </div>
                   </div>
                 </div>
               </article>
@@ -2220,7 +2847,7 @@ function HistoryDrawer(props: {
             </div>
           )}
         </div>
-        {/* OneScreen already ends above the home indicator (safe-area),
+        {/* OneScreen already ends above the host bottom bar / home
             indicator, so only a small margin is needed here. */}
         <div aria-hidden className="h-3 shrink-0" />
       </div>
@@ -2233,12 +2860,13 @@ type StatsShape = ApiResponse<typeof api, "listBestFlights">["stats"];
 /**
  * Collection: per-course medals (conquest / no-damage / thrifty), best
  * clear rank, lifetime titles and today's daily challenge. Everything is
- * derived from locally saved progress + stats.
+ * derived from server-saved progress + stats.
  */
 function CollectionDrawer(props: {
   progress: StageProgress[];
   stats: StatsShape;
   titleStats: TitleStats;
+  playState: PlayState;
   totalFlights: number;
   daily: { label: string; stageId: string } | null;
   dailyDoneToday: boolean;
@@ -2250,6 +2878,12 @@ function CollectionDrawer(props: {
   const [confirmReset, setConfirmReset] = useState(false);
   const titles = titlesFor(
     props.stats, props.progress, props.totalFlights, ALL_STAGES, props.titleStats,
+    {
+      stamps: props.playState.stamps,
+      stampTotal: PARTS.length,
+      gachaClears: props.playState.gachaClearCount,
+      ghostWins: props.playState.ghostWins,
+    },
   );
   const visibleTitles = titles.filter((title) =>
     titleFilter === "all" || (titleFilter === "achieved") === title.achieved);
@@ -2330,6 +2964,14 @@ function CollectionDrawer(props: {
               </div>
             </div>
           )}
+          <div className="mb-2 rounded-2xl bg-[#5b2a4a] px-3 py-2 text-[#ffe3f1]">
+            <div className="text-[11px] font-black">🎰 無茶振り＆👻ゴースト記録</div>
+            <div className="text-[12.5px] font-extrabold leading-snug">
+              🐾スタンプ {props.playState.stamps.length}/{PARTS.length}・
+              無茶振り {props.playState.gachaClearCount}回クリア（最高{props.playState.gachaBestStreak}連続・コレクション{props.playState.collection.length}種）・
+              ゴースト {props.playState.ghostWins}勝{props.playState.ghostLosses}敗{props.playState.ghostDraws}分
+            </div>
+          </div>
           <h3 className="pb-1 text-[13px] font-black">🪐 惑星制覇コースのメダル</h3>
           <div className="flex flex-col gap-1.5">{STAGES.map(courseRow)}</div>
           <h3 className="pb-1 pt-3 text-[13px] font-black">
@@ -2405,13 +3047,13 @@ function CollectionDrawer(props: {
           <div className="pt-4 text-center">
             {confirmReset ? (
               <span className="text-[12px] font-extrabold text-[#c22e20]">
-                履歴・制覇・メダル・称号を全部消して最初からにする？{" "}
+                履歴・制覇・メダル・称号・無茶振り・スタンプを全部消して最初からにする？{" "}
                 <button type="button"
                   onClick={() => {
                     resetAllData();
                     try {
                       ["rocket-moon-design-v1", "rocket-stage-v1", "rocket-course-tab-v1",
-                        "rocket-advice-last-v1", "rocket-pilot-recent-v1"]
+                        "rocket-advice-last-v1", "rocket-pilot-recent-v1", "rocket-ghost-code-v1"]
                         .forEach((k) => localStorage.removeItem(k));
                     } catch { /* ignore */ }
                     window.location.reload();
@@ -2431,6 +3073,441 @@ function CollectionDrawer(props: {
               </button>
             )}
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const RARITY_STYLE: Record<string, string> = {
+  N: "bg-[#8a7a5c] text-white",
+  R: "bg-[#3d7bd6] text-white",
+  SR: "bg-[#8a4fd6] text-white",
+  UR: "bg-[#e8a13a] text-[#23202b]",
+};
+
+/**
+ * 猫の無茶振りガチャ drawer: current challenge (course + 3 conditions),
+ * draw/redraw, streak & collection records, and the item stamp rally.
+ * Hero draws prioritise unstamped parts, so the rally always progresses.
+ */
+function MuchaburiDrawer(props: {
+  playState: PlayState;
+  challenge: MuchaburiChallenge | null;
+  design: PlacedPart[];
+  currentStage: StageDef;
+  unlockedStages: StageDef[];
+  drawing: boolean;
+  onDraw: (challenge: MuchaburiChallenge, redraw: boolean) => void;
+  onPickStage: (stage: StageDef) => void;
+  onClose: () => void;
+}) {
+  const [confirmRedraw, setConfirmRedraw] = useState(false);
+  const [selectedStamp, setSelectedStamp] = useState<string | null>(null);
+  const [catLineIdx, setCatLineIdx] = useState(() => Math.floor(Math.random() * 6));
+  const { playState, challenge } = props;
+  const stamps = new Set(playState.stamps);
+  const remaining = PARTS.filter((p) => !stamps.has(p.id));
+  const catLines = PILOT_LINES.gacha ?? [];
+  const draw = (redraw: boolean) => {
+    const next = drawChallenge(props.unlockedStages, playState.stamps);
+    if (!next) return;
+    sound.play("fanfare");
+    setCatLineIdx((i) => (i + 1) % Math.max(1, catLines.length));
+    setConfirmRedraw(false);
+    props.onDraw(next, redraw);
+  };
+  const challengeStage = challenge ? stageById(challenge.stageId) : null;
+  const designStatus = challenge
+    ? designConditionStatus(challenge, props.design)
+    : [];
+  const selectedTemplate = selectedStamp ? HERO_TEMPLATES[selectedStamp] : null;
+  const selectedPart = selectedStamp ? PART_BY_ID.get(selectedStamp) : null;
+
+  return (
+    <div className="absolute inset-0 z-30 flex items-end bg-black/55" role="dialog" aria-label="猫の無茶振りガチャとアイテムスタンプラリー">
+      <div className="flex max-h-[92%] w-full flex-col rounded-t-3xl bg-[#fff8ec] text-[#23202b] shadow-2xl">
+        <div className="flex items-center gap-2 px-4 pb-1 pt-3">
+          <h2 className="min-w-0 flex-1 text-[15px] font-black leading-tight">🎰 猫の無茶振りガチャ</h2>
+          <span className="shrink-0 text-[12px] font-bold text-[#8a7a5c]">
+            🔥{playState.gachaStreak}連続・コレクション{playState.collection.length}種
+          </span>
+          <button type="button" onClick={props.onClose} aria-label="無茶振りガチャを閉じる"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f3e8cf] text-base font-black active:scale-95">
+            ✕
+          </button>
+        </div>
+        <div className="overflow-y-auto px-4 pb-4">
+          <div className="flex items-start gap-1.5 rounded-2xl bg-white px-2.5 py-2">
+            <span className="shrink-0 text-[22px] leading-none" aria-hidden>😼</span>
+            <div className="min-w-0 text-[12.5px] font-extrabold leading-snug">
+              「{catLines[catLineIdx % Math.max(1, catLines.length)] ?? "無茶振りするにゃ"}」
+              <div className="text-[11px] font-bold text-[#8a7a5c]">
+                コース＋縛り3つを引いて、ミッション制覇と全部の条件を同時に満たすにゃ。
+                主役は未スタンプのアイテムを優先して出すから、遊べば必ず全アイテムを使うことになるにゃ。
+              </div>
+            </div>
+          </div>
+
+          {challenge && challengeStage ? (
+            <div className="mt-2 rounded-2xl bg-[#5b2a4a] px-3 py-2.5 text-[#ffe3f1]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={`rounded-md px-1.5 py-0.5 text-[13px] font-black leading-none ${RARITY_STYLE[challenge.rarity]}`}>
+                  {challenge.rarity}
+                </span>
+                <span className="text-[15px] font-black">
+                  {challengeStage.emoji}{challengeStage.shortName}「{challengeStage.mission.title}」
+                </span>
+                <span className="text-[12px] font-extrabold text-[#ff9ecb]">
+                  スコア×{challenge.multiplier}
+                </span>
+              </div>
+              <div className="mt-1.5 flex flex-col gap-1">
+                {challenge.conditions.map((cond, i) => {
+                  const status = designStatus[i];
+                  const sameCourse = challenge.stageId === props.currentStage.id;
+                  // Parts cap: under = normal, exactly at cap = achieved
+                  // green, over = warning red (status.ok alone can't tell
+                  // under from exact).
+                  const capState = cond.kind === "partsCap" && cond.value !== undefined
+                    ? props.design.length > cond.value ? "over"
+                      : props.design.length === cond.value ? "exact" : "under"
+                    : null;
+                  return (
+                    <div key={i} className="rounded-lg bg-white/10 px-2 py-1.5 text-[12px] font-bold leading-snug">
+                      <span aria-hidden>{["①", "②", "③"][i]} </span>
+                      {cond.label}
+                      {status && (sameCourse || status.ok !== null) && (
+                        <span className={`ml-1 font-black tabular-nums ${
+                          capState === "over" ? "text-[#ffb3a7]"
+                            : capState === "exact" ? "text-[#8fe388]"
+                              : capState === "under" ? "text-white"
+                                : status.ok === null ? "text-[#c9d6f2]" : status.ok ? "text-[#8fe388]" : "text-[#ffb3a7]"
+                        }`}>
+                          {status.ok === null ? "" : status.ok ? "✓" : "✗"} {status.detail}
+                          {capState === "exact" ? "（上限ちょうど！）" : capState === "over" ? `（${props.design.length - (cond.value ?? 0)}個オーバー）` : ""}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-1 text-[11px] font-bold tabular-nums text-white/85">
+                今の設計：🧩パーツ合計{props.design.length}個・{designCost(props.design)}円
+                {challenge.stageId !== props.currentStage.id ? "（コースが違うけど、設計側の条件は今の設計で判定中）" : ""}
+              </div>
+              <div className="mt-1 text-[11px] font-bold text-[#ff9ecb]">
+                {HERO_TEMPLATES[challenge.heroPartId]?.hint}
+              </div>
+              <div className="mt-2 flex gap-1.5">
+                {challenge.stageId !== props.currentStage.id && (
+                  <button type="button" onClick={() => props.onPickStage(challengeStage)}
+                    className="h-10 min-w-0 flex-1 rounded-xl bg-[#ffc93c] text-[13px] font-black text-[#23202b] active:scale-95">
+                    {challengeStage.emoji} {challengeStage.shortName}へ行く
+                  </button>
+                )}
+                <button type="button" onClick={props.onClose}
+                  className="h-10 min-w-0 flex-1 rounded-xl bg-[#e63b2e] text-[13px] font-black text-white active:scale-95">
+                  🔧 設計して挑戦
+                </button>
+                {confirmRedraw ? (
+                  <button type="button" disabled={props.drawing} onClick={() => draw(true)}
+                    className="h-10 min-w-0 flex-1 rounded-xl bg-white text-[12px] font-black text-[#c22e20] active:scale-95">
+                    連続記録リセットで引き直す
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => setConfirmRedraw(true)}
+                    aria-label="引き直す（連続クリア記録がリセットされます）"
+                    className="h-10 shrink-0 rounded-xl bg-white/15 px-3 text-[13px] font-black text-white active:scale-95">
+                    🎲引き直す
+                  </button>
+                )}
+              </div>
+              {confirmRedraw && (
+                <div className="mt-1 text-center text-[11px] font-bold text-[#ffb3a7]">
+                  引き直すと🔥連続クリア記録（現在{playState.gachaStreak}）が0に戻るよ
+                </div>
+              )}
+            </div>
+          ) : (
+            <button type="button" disabled={props.drawing} onClick={() => draw(false)}
+              className="mt-2 h-14 w-full rounded-2xl bg-[#e63b2e] text-[17px] font-black text-white shadow-[0_5px_0_#9c2318] active:translate-y-1 active:shadow-none disabled:opacity-50">
+              🎰 無茶振りを引く！
+            </button>
+          )}
+
+          <div className="mt-2 grid grid-cols-4 gap-1 text-center text-[11px] font-bold">
+            <div className="rounded-lg bg-[#f3e8cf] py-1">🔥連続<br /><span className="text-[14px] tabular-nums">{playState.gachaStreak}</span></div>
+            <div className="rounded-lg bg-[#f3e8cf] py-1">最高連続<br /><span className="text-[14px] tabular-nums">{playState.gachaBestStreak}</span></div>
+            <div className="rounded-lg bg-[#f3e8cf] py-1">通算クリア<br /><span className="text-[14px] tabular-nums">{playState.gachaClearCount}</span></div>
+            <div className="rounded-lg bg-[#f3e8cf] py-1">コレクション<br /><span className="text-[14px] tabular-nums">{playState.collection.length}種</span></div>
+          </div>
+
+          <h3 className="pb-1 pt-3 text-[13px] font-black">
+            🐾 アイテムスタンプラリー（{stamps.size}/{PARTS.length}）
+            {remaining.length > 0
+              ? <span className="ml-1 text-[11px] font-extrabold text-[#b3541e]">あと{remaining.length}種：{remaining.map((p) => p.name).join("・")}</span>
+              : <span className="ml-1 text-[11px] font-extrabold text-[#3f7d2e]">全スタンプ達成！称号「スタンプラリー制覇」🎉</span>}
+          </h3>
+          <div className="grid grid-cols-5 gap-1.5" role="list" aria-label="アイテムスタンプ一覧">
+            {PARTS.map((part) => {
+              const stamped = stamps.has(part.id);
+              return (
+                <button
+                  key={part.id}
+                  type="button"
+                  role="listitem"
+                  aria-label={`${part.name}：${stamped ? "スタンプ済み" : "未スタンプ"}。主役条件を見る`}
+                  aria-pressed={selectedStamp === part.id}
+                  onClick={() => { sound.play("click"); setSelectedStamp(part.id); }}
+                  className={`relative flex flex-col items-center rounded-xl border-2 px-0.5 py-1.5 active:scale-95 ${
+                    selectedStamp === part.id
+                      ? "border-[#e63b2e] bg-white"
+                      : stamped ? "border-[#ffc93c] bg-[#fff3d6]" : "border-[#eadfc4] bg-white opacity-55"
+                  }`}
+                >
+                  <span className="text-[19px] leading-none">{part.emoji}</span>
+                  <span className="w-full truncate text-center text-[9.5px] font-extrabold leading-tight">{part.name}</span>
+                  {stamped && (
+                    <span aria-hidden className="absolute -right-1 -top-1 rotate-[-14deg] rounded-sm border border-[#c22e20] bg-white/85 px-0.5 text-[8px] font-black leading-tight text-[#c22e20]">
+                      🐾済
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {selectedPart && selectedTemplate && (
+            <div className="mt-2 rounded-2xl bg-white px-3 py-2 text-[12px] font-bold leading-snug">
+              <div className="font-black">
+                {selectedPart.emoji}{selectedPart.name}
+                {stamps.has(selectedPart.id) ? "（スタンプ済み🐾）" : "（未スタンプ）"}
+                <span className="ml-1 text-[#b3541e]">{selectedPart.cost}円</span>
+              </div>
+              <div>効果：{selectedPart.desc}</div>
+              <div>主役条件：{selectedTemplate.label(props.currentStage)}</div>
+              <div className="text-[#8a7a5c]">ヒント：{selectedTemplate.hint}</div>
+            </div>
+          )}
+          <p className="pt-2 text-[11px] font-bold leading-snug text-[#8a7a5c]">
+            レア度は条件の難しさで決まり、スコア倍率はN×1.2・R×1.5・SR×2・UR×3。
+            引いた挑戦はクリアするか引き直すまで残るよ。失敗しても挑戦と連続記録はそのまま。
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 設計図コード & ゴースト対戦 drawer: export the current/best design as
+ * a copyable code, import a code (with checksum validation), restore it
+ * or set it as the ghost that flies the same course simultaneously.
+ */
+function GhostDrawer(props: {
+  playState: PlayState;
+  currentStage: StageDef;
+  currentDesign: PlacedPart[];
+  bestFlight: BestFlight | null;
+  ghostSetting: GhostSetting | null;
+  exportCode: string;
+  onSetGhost: (setting: GhostSetting | null) => void;
+  onUseDesign: (stage: StageDef, design: PlacedPart[]) => void;
+  onPickStage: (stage: StageDef) => void;
+  onClose: () => void;
+}) {
+  const [importText, setImportText] = useState("");
+  const [importError, setImportError] = useState("");
+  const [imported, setImported] = useState<{ stage: StageDef; design: PlacedPart[]; cost: number } | null>(null);
+  const [copied, setCopied] = useState("");
+  const currentCode = encodeDesign(props.currentStage.id, props.currentDesign);
+  const bestCode = props.bestFlight
+    ? encodeDesign(props.bestFlight.stageId || props.currentStage.id, props.bestFlight.design)
+    : "";
+  const shownExport = props.exportCode || currentCode;
+
+  const doCopy = async (code: string, key: string) => {
+    const ok = await copyText(code);
+    setCopied(ok ? key : "");
+    if (!ok) setImportError("コピーできなかったよ。コードを長押ししてコピーしてね");
+    sound.play("click");
+  };
+  const doImport = () => {
+    const result = decodeDesign(importText);
+    if (!result.ok) {
+      setImported(null);
+      setImportError(result.error);
+      navigator.vibrate?.(40);
+      return;
+    }
+    setImportError("");
+    setImported(result);
+    sound.play("milestone");
+  };
+
+  const codeBox = (label: string, code: string, key: string) => (
+    <div className="mt-1.5">
+      <div className="flex items-center gap-1.5">
+        <span className="min-w-0 flex-1 truncate text-[12px] font-black">{label}</span>
+        <button type="button" onClick={() => void doCopy(code, key)}
+          aria-label={`${label}をコピーする`}
+          className="h-8 shrink-0 rounded-lg bg-[#23202b] px-2.5 text-[11px] font-black text-[#ffc93c] active:scale-95">
+          {copied === key ? "✓コピーした" : "📋コピー"}
+        </button>
+      </div>
+      <textarea
+        readOnly
+        value={code}
+        aria-label={`${label}のコード`}
+        rows={2}
+        onFocus={(e) => e.currentTarget.select()}
+        className="mt-1 w-full resize-none break-all rounded-lg bg-[#16213d] px-2 py-1.5 font-mono text-[11px] font-bold leading-snug text-[#a8e0e4]"
+      />
+    </div>
+  );
+
+  return (
+    <div className="absolute inset-0 z-30 flex items-end bg-black/55" role="dialog" aria-label="ゴースト対戦と設計図コード">
+      <div className="flex max-h-[92%] w-full flex-col rounded-t-3xl bg-[#fff8ec] text-[#23202b] shadow-2xl">
+        <div className="flex items-center gap-2 px-4 pb-1 pt-3">
+          <h2 className="min-w-0 flex-1 text-[15px] font-black leading-tight">👻 ゴースト対戦＆設計図コード</h2>
+          <span className="shrink-0 text-[12px] font-bold text-[#8a7a5c]">
+            {props.playState.ghostWins}勝{props.playState.ghostLosses}敗{props.playState.ghostDraws}分
+          </span>
+          <button type="button" onClick={props.onClose} aria-label="ゴースト対戦を閉じる"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f3e8cf] text-base font-black active:scale-95">
+            ✕
+          </button>
+        </div>
+        <div className="overflow-y-auto px-4 pb-4">
+          <p className="text-[12px] font-bold leading-snug text-[#7a4a12]">
+            設計をコードにして友達と交換したり、自分のベスト設計をゴーストにして同じコースを同時に飛ばして比べよう。
+            勝敗はミッション制覇→スコアの順。回転・爆発・姿勢などの芸術点はねこが審査するにゃ。
+          </p>
+
+          {props.ghostSetting ? (
+            <div className="mt-2 rounded-2xl bg-[#274b73] px-3 py-2.5 text-[#e2ecf9]">
+              <div className="flex items-center gap-2">
+                <MiniDesign design={props.ghostSetting.design} />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-black">
+                    👻 {stageById(props.ghostSetting.stageId).shortName}にゴースト設定中
+                  </div>
+                  <div className="truncate text-[11px] font-bold text-[#a8e0e4]">
+                    {props.ghostSetting.label}・{designCost(props.ghostSetting.design)}円・🧩パーツ合計{props.ghostSetting.design.length}個
+                    {props.ghostSetting.stageId === props.currentStage.id
+                      ? "・発射で同時飛行！"
+                      : "・コースが違うと対戦にならないよ"}
+                  </div>
+                </div>
+              </div>
+              <div className="mt-2 flex gap-1.5">
+                {props.ghostSetting.stageId !== props.currentStage.id && (
+                  <button type="button"
+                    onClick={() => props.onPickStage(stageById(props.ghostSetting!.stageId))}
+                    className="h-9 min-w-0 flex-1 rounded-xl bg-[#ffc93c] text-[12px] font-black text-[#23202b] active:scale-95">
+                    {stageById(props.ghostSetting.stageId).shortName}へ行く
+                  </button>
+                )}
+                <button type="button" onClick={() => props.onSetGhost(null)}
+                  className="h-9 min-w-0 flex-1 rounded-xl bg-white/15 text-[12px] font-black text-white active:scale-95">
+                  ゴーストを解除
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2 rounded-2xl bg-[#e2ecf9] px-3 py-2 text-[12px] font-bold text-[#274b73]">
+              ゴーストはまだ設定されてないよ。下でコードを読み込むか、自分のベストをゴーストにしよう。
+            </div>
+          )}
+
+          <h3 className="pt-3 text-[13px] font-black">📤 設計図コードを書き出す</h3>
+          {codeBox(
+            props.exportCode
+              ? `選んだ飛行の設計${(() => { const d = decodeDesign(props.exportCode); return d.ok ? `（🧩パーツ合計${d.design.length}個・${d.cost}円）` : ""; })()}`
+              : `今の設計（${props.currentStage.shortName}・🧩パーツ合計${props.currentDesign.length}個・${designCost(props.currentDesign)}円）`,
+            shownExport, "export",
+          )}
+          {bestCode && !props.exportCode && codeBox(
+            `自分のベスト設計（${props.currentStage.shortName}ベスト1位・🧩パーツ合計${props.bestFlight!.design.length}個・${designCost(props.bestFlight!.design)}円）`, bestCode, "best",
+          )}
+          {props.bestFlight && (
+            <button type="button"
+              onClick={() => props.onSetGhost({
+                stageId: props.bestFlight!.stageId || props.currentStage.id,
+                design: props.bestFlight!.design,
+                label: "自分のベスト設計",
+              })}
+              className="mt-2 h-10 w-full rounded-xl bg-[#274b73] text-[13px] font-black text-[#a8e0e4] active:scale-95">
+              👻 自分のベスト設計をゴーストにする
+            </button>
+          )}
+
+          <h3 className="pt-3 text-[13px] font-black">📥 コードを読み込む</h3>
+          <textarea
+            value={importText}
+            onChange={(e) => { setImportText(e.target.value); setImportError(""); }}
+            aria-label="設計図コードを貼り付ける"
+            placeholder="ROCKET1.… のコードを貼り付けてね"
+            rows={3}
+            className="mt-1 w-full resize-none break-all rounded-lg border-2 border-[#eadfc4] bg-white px-2 py-1.5 font-mono text-[11px] font-bold leading-snug text-[#23202b]"
+          />
+          {importError && (
+            <div className="mt-1 rounded-lg bg-[#fde3de] px-2 py-1.5 text-[12px] font-extrabold text-[#a3271a]" role="alert">
+              ⚠️ {importError}
+            </div>
+          )}
+          <button type="button" onClick={doImport}
+            className="mt-1.5 h-10 w-full rounded-xl bg-[#23202b] text-[13px] font-black text-[#ffc93c] active:scale-95">
+            コードを検証して読み込む
+          </button>
+          {imported && (
+            <div className="mt-2 rounded-2xl border-2 border-[#3d7bd6] bg-white px-3 py-2.5">
+              <div className="flex items-center gap-2">
+                <MiniDesign design={imported.design} />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13px] font-black">
+                    {imported.stage.emoji}{imported.stage.shortName}の設計（🧩パーツ合計{imported.design.length}個・{imported.cost}円）
+                  </div>
+                  <div className="text-[11px] font-bold text-[#8a7a5c]">
+                    予算{imported.stage.budget}円
+                    {imported.cost > imported.stage.budget ? "・⚠️予算オーバー（ゴーストとしては飛べるよ）" : "・予算内"}
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap gap-1">
+                    <span className="rounded-full bg-[#23202b] px-1.5 py-0.5 text-[10px] font-black text-[#ffc93c] tabular-nums">
+                      🧩 合計{imported.design.length}個
+                    </span>
+                    {partsSummary(imported.design).slice(0, 8).map((s) => (
+                      <span key={s.name} className="rounded-full bg-[#f3e8cf] px-1.5 py-0.5 text-[10px] font-extrabold">
+                        {s.emoji}{s.name}×{s.count}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="mt-2 flex gap-1.5">
+                <button type="button"
+                  onClick={() => props.onSetGhost({
+                    stageId: imported.stage.id,
+                    design: imported.design,
+                    label: "読み込んだ設計",
+                  })}
+                  className="h-10 min-w-0 flex-1 rounded-xl bg-[#274b73] text-[12.5px] font-black text-[#a8e0e4] active:scale-95">
+                  👻 ゴーストに設定
+                </button>
+                <button type="button"
+                  onClick={() => props.onUseDesign(imported.stage, imported.design)}
+                  className="h-10 min-w-0 flex-1 rounded-xl bg-[#e63b2e] text-[12.5px] font-black text-white active:scale-95">
+                  🔧 この設計を使う
+                </button>
+              </div>
+            </div>
+          )}
+          <p className="pt-2 text-[11px] font-bold leading-snug text-[#8a7a5c]">
+            コードにはコースとパーツ配置・向きが入り、チェックサムで誤りを検出するよ。
+            ゴーストは半透明で衝突しない。通算{props.playState.ghostWins}勝{props.playState.ghostLosses}敗{props.playState.ghostDraws}分・
+            最高{props.playState.ghostBestStreak}連勝。
+          </p>
         </div>
       </div>
     </div>

@@ -84,12 +84,47 @@ export interface PlayerStats {
   dailyLastDate: string;
 }
 
+/** One drawn cat muchaburi challenge (course + 3 conditions). */
+export interface Challenge {
+  id: string;
+  stageId: string;
+  heroPartId: string;
+  conditions: { kind: string; label: string; partId?: string; value?: number }[];
+  rarity: "N" | "R" | "SR" | "UR";
+  multiplier: number;
+  createdAt: string;
+}
+
+/** Muchaburi gacha + stamp rally + ghost versus state. */
+export interface PlayState {
+  current: Challenge | null;
+  gachaStreak: number;
+  gachaBestStreak: number;
+  gachaClearCount: number;
+  collection: string[];
+  stamps: string[];
+  ghostWins: number;
+  ghostLosses: number;
+  ghostDraws: number;
+  ghostWinStreak: number;
+  ghostBestStreak: number;
+}
+
+function emptyPlayState(): PlayState {
+  return {
+    current: null, gachaStreak: 0, gachaBestStreak: 0, gachaClearCount: 0,
+    collection: [], stamps: [],
+    ghostWins: 0, ghostLosses: 0, ghostDraws: 0, ghostWinStreak: 0, ghostBestStreak: 0,
+  };
+}
+
 interface SaveData {
   version: 1;
   nextId: number;
   flights: StoredFlight[];
   progress: Record<string, StageProgress>;
   stats: PlayerStats;
+  playState: PlayState;
 }
 
 function emptyStats(): PlayerStats {
@@ -99,7 +134,10 @@ function emptyStats(): PlayerStats {
   };
 }
 function emptySave(): SaveData {
-  return { version: 1, nextId: 1, flights: [], progress: {}, stats: emptyStats() };
+  return {
+    version: 1, nextId: 1, flights: [], progress: {}, stats: emptyStats(),
+    playState: emptyPlayState(),
+  };
 }
 
 function loadSave(): SaveData {
@@ -114,6 +152,7 @@ function loadSave(): SaveData {
       flights: parsed.flights,
       progress: parsed.progress ?? {},
       stats: { ...emptyStats(), ...(parsed.stats ?? {}) },
+      playState: { ...emptyPlayState(), ...(parsed.playState ?? {}) },
     };
   } catch {
     return emptySave();
@@ -320,6 +359,7 @@ export const api = {
       progress,
       stats: save.stats,
       titleStats: aggregateTitleStats(save.flights),
+      playState: save.playState,
     };
   },
 
@@ -433,6 +473,61 @@ export const api = {
       dailyCompleted,
       dailyStreak: stats.dailyStreak,
     };
+  },
+
+  /**
+   * Save a newly drawn muchaburi challenge as the current one; redrawing
+   * an uncleared challenge resets the clear streak.
+   */
+  async drawMuchaburi(args: { challenge: Challenge; redraw: boolean }) {
+    const save = loadSave();
+    save.playState.current = args.challenge;
+    if (args.redraw) save.playState.gachaStreak = 0;
+    storeSave(save);
+    return { playState: save.playState };
+  },
+
+  /**
+   * Record clearing the current muchaburi challenge: consumes it, extends
+   * the streak, stamps the hero part and adds the kind to the collection.
+   * Idempotent for an already-consumed challenge.
+   */
+  async completeMuchaburi(args: {
+    challengeId: string; signature: string; heroPartId: string;
+  }) {
+    const save = loadSave();
+    const state = save.playState;
+    if (!state.current || state.current.id !== args.challengeId) {
+      return { playState: state, newStamp: false, newCollection: false };
+    }
+    state.current = null;
+    state.gachaStreak += 1;
+    state.gachaBestStreak = Math.max(state.gachaBestStreak, state.gachaStreak);
+    state.gachaClearCount += 1;
+    const newStamp = !state.stamps.includes(args.heroPartId);
+    if (newStamp) state.stamps.push(args.heroPartId);
+    const newCollection = !state.collection.includes(args.signature);
+    if (newCollection) state.collection.push(args.signature);
+    storeSave(save);
+    return { playState: state, newStamp, newCollection };
+  },
+
+  /** Record one ghost-versus result into the lifetime record and streak. */
+  async recordGhostResult(args: { outcome: "win" | "lose" | "draw" }) {
+    const save = loadSave();
+    const state = save.playState;
+    if (args.outcome === "win") {
+      state.ghostWins += 1;
+      state.ghostWinStreak += 1;
+      state.ghostBestStreak = Math.max(state.ghostBestStreak, state.ghostWinStreak);
+    } else if (args.outcome === "lose") {
+      state.ghostLosses += 1;
+      state.ghostWinStreak = 0;
+    } else {
+      state.ghostDraws += 1;
+    }
+    storeSave(save);
+    return { playState: state };
   },
 
   /**
