@@ -134,6 +134,10 @@
   }
   .note{font-size:12px; color:var(--sub); line-height:1.6; margin-top:8px;}
   .err{color:var(--wolf); font-weight:800; font-size:13px; margin-top:8px; min-height:18px;}
+  ruby{ruby-align:center;}
+  rt{font-size:.48em; font-weight:700; letter-spacing:0; line-height:1;}
+  .card,.big-btn,.sub-btn,.chip,.choice,.hold-btn,details{line-height:1.7;}
+  .word-box .word{line-height:1.45;}
   body.kids .word-box .word{font-size:54px;}
   body.kids .choice{font-size:22px; padding:20px;}
   body.kids .pass-name{font-size:40px;}
@@ -198,9 +202,9 @@
     <details>
       <summary>📖 遊び方</summary>
       <ol>
-        <li>スマホを順番に回して、1人ずつ自分のお題を確認します。大多数（市民）は同じお題、少数（ウルフ）は少し違うお題です。自分がウルフかどうかは分かりません。</li>
+        <li>スマホを順番に回して、1人ずつ自分のお題を確認します。大多数（村人）は同じお題、少数（ウルフ）は少し違うお題です。自分がウルフかどうかは分かりません。</li>
         <li>お題そのものは言わずに、質問し合って話します。違うお題の人は、話が少しずれているはず。</li>
-        <li>時間が来たら投票。ウルフだと思う人を当てれば市民の勝ち、外せばウルフの勝ちです。</li>
+        <li>時間が来たら投票。ウルフだと思う人を当てれば村人の勝ち、外せばウルフの勝ちです。</li>
       </ol>
     </details>
   </section>
@@ -259,7 +263,7 @@
     <div class="result-title" id="result-title"></div>
     <p class="result-sub" id="result-sub"></p>
     <div class="reveal-words">
-      <div class="box"><div class="cap">市民のお題</div><div class="w" id="res-citizen"></div></div>
+      <div class="box"><div class="cap">村人のお題</div><div class="w" id="res-citizen"></div></div>
       <div class="box wolf"><div class="cap">ウルフのお題</div><div class="w" id="res-wolf"></div></div>
     </div>
     <div class="card">
@@ -322,6 +326,47 @@ const HINTS = [
   "朝と夜、どっちのイメージ？",
   "夏と冬、どっちのイメージ？"
 ];
+
+/* ================= ふりがな ================= */
+const FURI_DICT = {};
+("お墓参り:おはかまいり お年玉:おとしだま お弁当:おべんとう お正月:おしょうがつ お盆:おぼん お祭り:おまつり お花見:おはなみ けん玉:けんだま こどもの日:こどものひ すべり台:すべりだい たき火:たきび ため池:ためいけ ちらし寿司:ちらしずし にわか雨:にわかあめ ひな祭り:ひなまつり キャンプ場:キャンプじょう クルーズ船:クルーズせん シャボン玉:シャボンだま セスナ機:セスナき プール開き:プールびらき メモ帳:メモちょう 七夕:たなばた 三日月:みかづき 付箋:ふせん 体操:たいそう 体育:たいいく 保冷バッグ:ほれいバッグ 修学旅行:しゅうがくりょこう 傘:かさ 元日:がんじつ 充電器:じゅうでんき 入学式:にゅうがくしき 公園:こうえん 写真:しゃしん 冬休み:ふゆやすみ 冬至:とうじ 冷蔵庫:れいぞうこ 初詣:はつもうで 初雪:はつゆき 初霜:はつしも 刺身:さしみ 剣道:けんどう 動物園:どうぶつえん 動画:どうが 勤労感謝の日:きんろうかんしゃのひ 十五夜:じゅうごや 半島:はんとう 卒業式:そつぎょうしき 卓球:たっきゅう 博物館:はくぶつかん 双眼鏡:そうがんきょう 台風:たいふう 味噌ラーメン:みそラーメン 味噌汁:みそしる 唐揚げ:からあげ 囲碁:いご 図書館:としょかん 国道:こくどう 土用の丑の日:どようのうしのひ 地下鉄:ちかてつ 地図:ちず 城:しろ 塩:しお 夏休み:なつやすみ 夏至:げし 夕日:ゆうひ 夕焼け:ゆうやけ 夕立:ゆうだち 大晦日:おおみそか 学校:がっこう 家:いえ 宿題:しゅくだい 寒波:かんぱ 寝袋:ねぶくろ 射的:しゃてき 将棋:しょうぎ 小説:しょうせつ 展望台:てんぼうだい 山:やま 島:しま 川:かわ 川遊び:かわあそび 帽子:ぼうし 年賀状:ねんがじょう 弓道:きゅうどう 彼岸:ひがん 忘年会:ぼうねんかい 懐中電灯:かいちゅうでんとう 成人式:せいじんしき 扇風機:せんぷうき 手袋:てぶくろ 折りたたみ椅子:おりたたみいす 掃除:そうじ 掃除機:そうじき 握り寿司:にぎりずし 撥水スプレー:はっすいスプレー 教科書:きょうかしょ 敬老の日:けいろうのひ 文化祭:ぶんかさい 斧:おの 新体操:しんたいそう 新年会:しんねんかい 新幹線:しんかんせん 旅行:りょこう 日焼け止め:ひやけどめ 星空:ほしぞら 映画:えいが 映画館:えいがかん 春一番:はるいちばん 時計:とけい 暑中見舞い:しょちゅうみまい 朝ごはん:あさごはん 朝もや:あさもや 朝日:あさひ 木枯らし:こがらし 木登り:きのぼり 机:つくえ 杉:すぎ 松:まつ 枕:まくら 柔道:じゅうどう 桜:さくら 桜前線:さくらぜんせん 梅:うめ 梅雨:つゆ 森:もり 椅子:いす 橋:はし 歌:うた 歯ブラシ:はブラシ 歯磨き粉:はみがきこ 母の日:ははのひ 民宿:みんしゅく 水族館:すいぞくかん 水泳:すいえい 水筒:すいとう 洗口液:せんこうえき 洗濯:せんたく 洗濯機:せんたくき 流れ星:ながれぼし 海:うみ 海水浴場:かいすいよくじょう 海開き:うみびらき 消しゴム:けしゴム 消防署:しょうぼうしょ 温泉:おんせん 温泉旅館:おんせんりょかん 港:みなと 湖:みずうみ 満月:まんげつ 漁港:ぎょこう 漫画:まんが 漬物:つけもの 火打石:ひうちいし 火起こし:ひおこし 灯台:とうだい 炭:すみ 炭火焼き:すみびやき 炭酸水:たんさんすい 焚き火:たきび 焚き火台:たきびだい 焼き芋:やきいも 焼き魚:やきざかな 父の日:ちちのひ 牛:うし 牛乳:ぎゅうにゅう 牧場:ぼくじょう 特急電車:とっきゅうでんしゃ 犬:いぬ 猛暑:もうしょ 猫:ねこ 生クリーム:なまクリーム 病院:びょういん 登山:とざん 石けん:せっけん 砂漠:さばく 砂糖:さとう 神社:じんじゃ 空手:からて 空港:くうこう 窓:まど 立春:りっしゅん 立秋:りっしゅう 節分:せつぶん 紅茶:こうちゃ 紅葉前線:こうようぜんせん 紅葉狩り:もみじがり 納豆:なっとう 紙飛行機:かみひこうき 結婚式:けっこんしき 給食:きゅうしょく 絵の具:えのぐ 羊:ひつじ 美術館:びじゅつかん 自転車:じてんしゃ 船:ふね 花火:はなび 花火大会:はなびたいかい 草原:そうげん 薪:まき 薪割り:まきわり 薬局:やっきょく 虫めがね:むしめがね 虫よけ:むしよけ 虫取り:むしとり 虹:にじ 誕生日:たんじょうび 警察署:けいさつしょ 豆まき:まめまき 豆腐:とうふ 財布:さいふ 路面電車:ろめんでんしゃ 車:くるま 農場:のうじょう 遊園地:ゆうえんち 運動会:うんどうかい 運動靴:うんどうぐつ 道の駅:みちのえき 遠足:えんそく 還暦祝い:かんれきいわい 部屋着:へやぎ 郵便局:ゆうびんきょく 醤油ラーメン:しょうゆラーメン 野球:やきゅう 金魚:きんぎょ 釣り:つり 鉄棒:てつぼう 鉛筆:えんぴつ 銀行:ぎんこう 銭湯:せんとう 鍵:かぎ 鏡:かがみ 長靴:ながぐつ 防水スプレー:ぼうすいスプレー 雨:あめ 雪:ゆき 雪かき:ゆきかき 雪だるま:ゆきだるま 雪下ろし:ゆきおろし 雲:くも 電池:でんち 電車:でんしゃ 霜柱:しもばしら 霧:きり 音楽:おんがく 風船:ふうせん 飛行場:ひこうじょう 飛行機:ひこうき 餃子:ぎょうざ 馬:うま 駅:えき 駅伝:えきでん 高速道路:こうそくどうろ " +
+ "人数:にんずう 名前:なまえ 空欄:くうらん 場合:ばあい 設定:せってい 話し合い:はなしあい 時間:じかん 出どころ:でどころ 自作:じさく 司会:しかい 言葉:ことば 入力:にゅうりょく 答え:こたえ 遊ばない:あそばない お題:おだい 似ている:にている 保存:ほぞん 読み込み:よみこみ 長押し:ながおし 削除:さくじょ 累計:るいけい 得点:とくてん 遊び方:あそびかた 順番:じゅんばん 大多数:だいたすう 村人:むらびと 同じ:おなじ 少数:しょうすう 少し:すこし 違う:ちがう 自分:じぶん 質問:しつもん 投票:とうひょう 当てれば:あてれば 勝ち:かち 外せば:はずせば 受け取った:うけとった 覚えた:おぼえた 確認:かくにん 見えない:みえない 見せない:みせない 配布:はいふ 人目:にんめ 押している:おしている 見える:みえる 最初:さいしょ 話す:はなす 一時停止:いちじていし 再開:さいかい 進む:すすむ 言わない:いわない 合おう:あおう 誰:だれ 思う:おもう 同点:どうてん 選んで:えらんで 一斉:いっせい 指差し:ゆびさし 全員:ぜんいん 一番:いちばん 多かった:おおかった 決定:けってい 捕まっちゃった:つかまっちゃった 捕まった:つかまった 捕まえた:つかまえた 捕まえちゃった:つかまえちゃった 渡して:わたして 逆転:ぎゃくてん 推理:すいり 当ててみて:あててみて 当てたら:あてたら 内訳:うちわけ 最多票:さいたひょう 今回:こんかい 変更:へんこう 平和村:へいわむら 見破った:みやぶった 決めきれなかった:きめきれなかった 成功:せいこう 失敗:しっぱい 自動:じどう 食べ物:たべもの 飲み物:のみもの 動物:どうぶつ 自然:しぜん 場所:ばしょ 乗り物:のりもの 日常:にちじょう 遊び:あそび 季節:きせつ 身近:みぢか 大きい:おおきい 文字:もじ 表示:ひょうじ 混ざる:まざる 振動:しんどう 終了:しゅうりょう 知らせる:しらせる 秘密:ひみつ その場:そのば 多すぎる:おおすぎる 少なく:すくなく 入れて:いれて 質問ヒント:しつもんヒント 使う:つかう 行く:いく 食べる:たべる 小さい:ちいさい 家の中:いえのなか 一人:ひとり 楽しむ:たのしむ 値段:ねだん 高い:たかい 安い:やすい 子ども:こども 知ってた:しってた 最近:さいきん 見た:みた 触る:さわる 回して:まわして 探そう:さがそう 負け:まけ 相談:そうだん 判定:はんてい 終わり:おわり 話し合って:はなしあって もう一度:もういちど 投票方法:とうひょうほうほう 例:れい 側:がわ 度:ど 次:つぎ 他:ほか 間:あいだ 秒:びょう 分:ふん 点:てん 台:だい 用:よう 色:いろ 形:かたち 外:そと 朝:あさ 夜:よる 夏:なつ 冬:ふゆ 音:おと 話:はなし 頃:ころ 遊ぶ:あそぶ 合って:あって 言わずに:いわずに 来たら:きたら 回:かい 感じ:かんじ 方:ほう 択:たく 受け取って:うけとって 再投票:さいとうひょう その場合:そのばあい 当たれば:あたれば"
+).split(" ").forEach(s => { const i = s.indexOf(":"); if (i > 0) FURI_DICT[s.slice(0,i)] = s.slice(i+1); });
+const KANJI_FALLBACK = {人:"にん",日:"ひ",月:"つき",年:"ねん",今:"いま",前:"まえ",後:"あと",上:"うえ",下:"した",中:"なか",大:"おお",小:"ちい",力:"ちから",手:"て",足:"あし",目:"め",口:"くち",耳:"みみ",頭:"あたま",心:"こころ",声:"こえ",水:"みず",火:"ひ",木:"き",金:"かね",土:"つち",空:"そら",海:"うみ",山:"やま",川:"かわ",雨:"あめ",雪:"ゆき",風:"かぜ",花:"はな",犬:"いぬ",猫:"ねこ",鳥:"とり",魚:"さかな",馬:"うま",牛:"うし",羊:"ひつじ",家:"いえ",店:"みせ",駅:"えき",道:"みち",車:"くるま",船:"ふね",本:"ほん",字:"じ",語:"ご",話:"はなし",歌:"うた",絵:"え",音:"おと",色:"いろ",形:"かたち",味:"あじ",匂:"にお",光:"ひかり",影:"かげ",星:"ほし",夢:"ゆめ",愛:"あい",友:"とも",親:"おや",子:"こ",男:"おとこ",女:"おんな",兄:"あに",姉:"あね",弟:"おとうと",妹:"いもうと",父:"ちち",母:"はは",王:"おう",神:"かみ",仏:"ほとけ",鬼:"おに",龍:"りゅう",虎:"とら",熊:"くま",狼:"おおかみ",兎:"うさぎ",亀:"かめ",蛙:"かえる",虫:"むし",蝶:"ちょう",蜂:"はち",蟻:"あり",蜘蛛:"くも"};
+const FURI_KEYS = Object.keys(FURI_DICT).sort((a,b) => b.length - a.length);
+function furi(text) {
+  return String(text).split("<br>").map(part => {
+    let out = "", i = 0;
+    while (i < part.length) {
+      let matched = null;
+      for (const k of FURI_KEYS) { if (part.startsWith(k, i)) { matched = k; break; } }
+      if (matched) {
+        out += "<ruby>" + esc(matched) + "<rt>" + esc(FURI_DICT[matched]) + "</rt></ruby>";
+        i += matched.length;
+      } else {
+        const ch = part[i];
+        out += KANJI_FALLBACK[ch] ? "<ruby>" + ch + "<rt>" + KANJI_FALLBACK[ch] + "</rt></ruby>" : esc(ch);
+        i++;
+      }
+    }
+    return out;
+  }).join("<br>");
+}
+function applyFuriToStatic() {
+  if (!document.createTreeWalker || typeof NodeFilter === "undefined") return;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(n => {
+    if (!/[\u4e00-\u9fff]/.test(n.nodeValue)) return;
+    const p = n.parentNode;
+    if (!p || ["SCRIPT","STYLE","INPUT","TEXTAREA","RT"].includes(p.tagName)) return;
+    const span = document.createElement("span");
+    span.innerHTML = furi(n.nodeValue);
+    p.replaceChild(span, n);
+  });
+}
+
 /* ================= 状態 ================= */
 const LS_KEY = "word-wolf-v1";
 const $ = id => document.getElementById(id);
@@ -331,7 +376,7 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 
 let S = {
   count:5, names:[], wolfMode:"auto", time:180, source:"set", genre:"all", diff:"normal",
-  kids:false, reversal:true, peace:false, vote:"secret", sound:true,
+  kids:false, reversal:true, citizenReversal:true, peace:false, vote:"secret", sound:true,
   scores:{}, used:[], custom:[], prevWolves:[]
 };
 try { const saved = JSON.parse(localStorage.getItem(LS_KEY) || "null"); if (saved) S = Object.assign(S, saved); } catch(e) {}
@@ -350,7 +395,7 @@ function makeChips(el, options, get, set) {
   options.forEach(o => {
     const b = document.createElement("button");
     b.className = "chip" + (get() === o.v ? " sel" : "");
-    b.textContent = o.label;
+    b.innerHTML = furi(o.label);
     if (o.disabled) b.disabled = true;
     b.onclick = () => { set(o.v); save(); renderHome(); };
     el.appendChild(b);
@@ -358,7 +403,8 @@ function makeChips(el, options, get, set) {
 }
 const TOGGLES = [
   {key:"kids",     t:"🧒 こどもモード", d:"身近なお題だけ・大きい文字・質問ヒントを最初から表示"},
-  {key:"reversal", t:"🔄 逆転チャンス", d:"捕まったウルフが市民のお題を4択で当てたら逆転勝ち"},
+  {key:"reversal", t:"🔄 ウルフの逆転チャンス", d:"捕まったウルフが村人のお題を4択で当てたら逆転勝ち"},
+  {key:"citizenReversal", t:"🔄 村人の逆転チャンス", d:"ウルフ勝ちの判定でも、村人がウルフのお題を当てたら逆転勝ち"},
   {key:"peace",    t:"🕊️ 平和村", d:"たまに（10%）ウルフが0人で全員同じお題の回が混ざる"},
   {key:"sound",    t:"🔊 音と振動", d:"話し合い時間の終了を知らせる"}
 ];
@@ -400,7 +446,7 @@ function renderHome() {
   let voteRow = $("vote-chips-wrap");
   if (!voteRow) {
     voteRow = document.createElement("div"); voteRow.id = "vote-chips-wrap";
-    voteRow.innerHTML = '<div class="label">投票方法</div><div class="chips" id="vote-chips"></div>';
+    voteRow.innerHTML = '<div class="label">' + furi("投票方法") + '</div><div class="chips" id="vote-chips"></div>';
     $("toggles").before(voteRow);
   }
   makeChips($("vote-chips"),
@@ -409,7 +455,7 @@ function renderHome() {
   const tg = $("toggles"); tg.innerHTML = "";
   TOGGLES.forEach(t => {
     const row = document.createElement("div"); row.className = "toggle-row";
-    row.innerHTML = '<div><div class="t">' + t.t + '</div><div class="d">' + t.d + '</div></div>';
+    row.innerHTML = '<div><div class="t">' + furi(t.t) + '</div><div class="d">' + furi(t.d) + '</div></div>';
     const sw = document.createElement("button");
     sw.className = "switch" + (S[t.key] ? " on" : "");
     sw.setAttribute("aria-label", t.t);
@@ -433,7 +479,7 @@ function renderHome() {
   $("score-card").style.display = entries.length ? "" : "none";
   $("reset-scores-btn").style.display = entries.length ? "" : "none";
   $("home-scores").innerHTML = entries.length
-    ? "<table>" + entries.map(([n,v]) => "<tr><td>" + esc(n) + '</td><td class="pt">' + v + "点</td></tr>").join("") + "</table>"
+    ? "<table>" + entries.map(([n,v]) => "<tr><td>" + esc(n) + '</td><td class="pt">' + v + furi("点") + "</td></tr>").join("") + "</table>"
     : "";
 }
 $("count-minus").onclick = () => { if (S.count > 3) { S.count--; save(); renderHome(); } };
@@ -481,15 +527,15 @@ function pickPair() {
   return chosen;
 }
 function startRound() {
-  $("home-err").textContent = "";
+  $("home-err").innerHTML = "";
   const players = resolvePlayers();
   const wolfCount = resolveWolfCount(players.length);
   if (wolfCount >= players.length - wolfCount) {
-    $("home-err").textContent = "ウルフが多すぎるよ。市民より少なくしてね（" + players.length + "人ならウルフは" + Math.floor((players.length-1)/2) + "人まで）。";
+    $("home-err").innerHTML = furi("ウルフが多すぎるよ。村人より少なくしてね（" + players.length + "人ならウルフは" + Math.floor((players.length-1)/2) + "人まで）。");
     show("screen-home"); return;
   }
   const got = pickPair();
-  if (got.error) { $("home-err").textContent = got.error; show("screen-home"); return; }
+  if (got.error) { $("home-err").innerHTML = furi(got.error); show("screen-home"); return; }
   const peace = !!S.peace && Math.random() < 0.10;
   const pair = Math.random() < 0.5 ? got.pair : [got.pair[1], got.pair[0]];
   // ウルフ選び（前回と同じ人を避ける）
@@ -512,21 +558,21 @@ let passCb = null;
 function passTo(emoji, name, sub, progress, cb) {
   $("pass-emoji").textContent = emoji;
   $("pass-name").textContent = name;
-  $("pass-sub").innerHTML = sub;
-  $("pass-progress").textContent = progress || "";
+  $("pass-sub").innerHTML = furi(sub);
+  $("pass-progress").innerHTML = furi(progress || "");
   passCb = cb;
   show("screen-pass");
 }
 $("pass-btn").onclick = () => { if (passCb) { const cb = passCb; passCb = null; cb(); } };
 
 function revealStep(i) {
-  if (i >= R.players.length) { startTalk(S.time, "🗣️ 話し合いスタート！", true); return; }
+  if (i >= R.players.length) { startTalk(S.time, furi("🗣️ 話し合いスタート！"), true); return; }
   passTo("📱", R.players[i] + "さん", "スマホを受け取って、<br>他の人に見えないようにお題を確認してね。",
     "お題配布 " + (i + 1) + " / " + R.players.length + "人目",
     () => {
-      $("reveal-cap").textContent = R.players[i] + "さんのお題（ジャンル：" + R.genreLabel + "）";
+      $("reveal-cap").innerHTML = esc(R.players[i]) + furi("さんのお題（ジャンル：") + furi(R.genreLabel) + "）";
       const word = R.wolves.includes(i) ? R.wolfWord : R.citizen;
-      $("reveal-word").textContent = word;
+      $("reveal-word").innerHTML = furi(word);
       $("reveal-word").style.display = "none";
       $("reveal-hidden").style.display = "";
       $("reveal-done").disabled = true;
@@ -565,14 +611,14 @@ function drawHint() {
   let h = pick(HINTS); if (h === lastHint) h = pick(HINTS);
   lastHint = h;
   $("hint-box").style.display = "";
-  $("hint-box").textContent = "💡 " + h;
+  $("hint-box").innerHTML = furi("💡 " + h);
 }
 function startTalk(seconds, cap, withFirstSpeaker) {
   clearInterval(timerId); paused = false;
-  $("pause-btn").textContent = "⏸ 一時停止";
-  $("talk-cap").textContent = cap;
-  $("first-speaker").textContent = withFirstSpeaker
-    ? "🎤 最初に話すのは " + pick(R.players) + "さん！" : "";
+  $("pause-btn").innerHTML = furi("⏸ 一時停止");
+  $("talk-cap").innerHTML = cap;
+  $("first-speaker").innerHTML = withFirstSpeaker
+    ? furi("🎤 最初に話すのは ") + esc(pick(R.players)) + furi("さん！") : "";
   $("talk-players").innerHTML = R.players.map(n => "<span>" + esc(n) + "</span>").join("");
   $("hint-box").style.display = "none";
   if (S.kids) drawHint();
@@ -593,7 +639,7 @@ function startTalk(seconds, cap, withFirstSpeaker) {
       if (remain > 0) remain--;
       if (remain <= 30 && remain > 0) t.classList.add("warn");
       if (remain <= 0) {
-        t.textContent = "時間だよ！"; t.style.fontSize = "44px";
+        t.innerHTML = furi("時間だよ！"); t.style.fontSize = "44px";
         if (!beeped) { beeped = true; beep(); }
       } else { beeped = false; t.style.fontSize = ""; t.textContent = fmt(remain); }
     }, 1000);
@@ -601,22 +647,22 @@ function startTalk(seconds, cap, withFirstSpeaker) {
   $("to-vote-btn").onclick = () => { clearInterval(timerId); if (wakeLock) { wakeLock.release().catch(()=>{}); wakeLock = null; } startVote(); };
 }
 $("hint-btn").onclick = drawHint;
-$("pause-btn").onclick = () => { paused = !paused; $("pause-btn").textContent = paused ? "▶ 再開" : "⏸ 一時停止"; };
+$("pause-btn").onclick = () => { paused = !paused; $("pause-btn").innerHTML = furi(paused ? "▶ 再開" : "⏸ 一時停止"); };
 $("plus30-btn").onclick = () => { remain += 30; $("timer").textContent = fmt(remain); if (remain > 30) $("timer").classList.remove("warn"); };
 
 /* ================= 選択画面（投票・指差し・逆転） ================= */
 function showChoose(o) {
-  $("choose-cap").textContent = o.cap || "";
-  $("choose-title").textContent = o.title;
-  $("choose-sub").innerHTML = o.sub || "";
-  $("choose-progress").textContent = o.progress || "";
+  $("choose-cap").innerHTML = o.capHtml || furi(o.cap || "");
+  $("choose-title").innerHTML = furi(o.title);
+  $("choose-sub").innerHTML = o.subHtml || furi(o.sub || "");
+  $("choose-progress").innerHTML = furi(o.progress || "");
   const box = $("choices"); box.innerHTML = "";
   let selected = null;
   const confirm = $("choose-confirm");
-  confirm.disabled = true; confirm.textContent = o.confirmLabel || "これで決定 ▶";
+  confirm.disabled = true; confirm.innerHTML = furi(o.confirmLabel || "これで決定 ▶");
   o.options.forEach(opt => {
     const b = document.createElement("button");
-    b.className = "choice"; b.textContent = opt.label;
+    b.className = "choice"; b.innerHTML = opt.html || furi(opt.label);
     b.onclick = () => {
       box.querySelectorAll(".choice").forEach(c => c.classList.remove("sel"));
       b.classList.add("sel"); selected = opt.value; confirm.disabled = false;
@@ -630,7 +676,7 @@ function voteOptions(voterIdx) {
   let opts;
   if (R.tied) opts = R.tied.filter(v => v !== voterIdx);
   else opts = R.players.map((_, i) => i).filter(i => i !== voterIdx);
-  const list = opts.map(i => ({label:R.players[i] + "さん", value:i}));
+  const list = opts.map(i => ({label:R.players[i] + "さん", html:esc(R.players[i]) + furi("さん"), value:i}));
   if (S.peace && (!R.tied || R.tied.includes("none"))) list.push({label:"🕊️ ウルフはいない", value:"none"});
   return list;
 }
@@ -652,7 +698,7 @@ function voteStep(i) {
   passTo("🗳️", R.players[i] + "さん", "スマホを受け取って、<br>ウルフだと思う人にこっそり投票してね。",
     "投票 " + (i + 1) + " / " + R.players.length + "人目" + (R.revoted ? "（再投票）" : ""),
     () => showChoose({
-      cap:"🗳️ " + R.players[i] + "さんの投票",
+      capHtml:"🗳️ " + esc(R.players[i]) + furi("さんの投票"),
       title:"ウルフは誰だと思う？",
       sub: R.tied ? "同点だった人の中から選んでね。" : "他の人に見えないように選んでね。",
       options: voteOptions(i),
@@ -669,9 +715,9 @@ function tally() {
     .map(k => k === "none" ? "none" : Number(k));
   if (top.length > 1 && !R.revoted) {
     R.revoted = true; R.tied = top;
-    const names = top.map(v => v === "none" ? "「ウルフはいない」" : R.players[v] + "さん").join("と");
-    startTalk(60, "⚖️ 同点！ " + names + " で再投票", false);
-    $("first-speaker").textContent = "あと1分話し合って、もう一度投票しよう";
+    const namesHtml = top.map(v => v === "none" ? furi("「ウルフはいない」") : esc(R.players[v]) + furi("さん")).join(furi("と"));
+    startTalk(60, furi("⚖️ 同点！ ") + namesHtml + furi(" で再投票"), false);
+    $("first-speaker").innerHTML = furi("あと1分話し合って、もう一度投票しよう");
     return;
   }
   if (top.length > 1) { resolveVote(null, counts); return; } // 再投票でも同点
@@ -687,8 +733,8 @@ function resolveVote(top, counts) {
         const decoys = decoyWords();
         const opts = shuffle([R.citizen].concat(decoys)).map(w => ({label:w, value:w}));
         showChoose({
-          cap:"🔄 逆転チャンス", title:"市民のお題はどれ？",
-          sub:R.players[top] + "さん、話し合いから推理して当ててみて。<br>当たればウルフの逆転勝ち！",
+          cap:"🔄 ウルフの逆転チャンス", title:"村人のお題はどれ？",
+          subHtml:esc(R.players[top]) + furi("さん、話し合いから推理して当ててみて。<br>当たればウルフの逆転勝ち！"),
           options: opts, confirmLabel:"これだ！ ▶",
           onConfirm: w => finish(w === R.citizen ? "wolf" : "citizen",
             w === R.citizen ? "逆転成功！" : "逆転失敗…")
@@ -696,10 +742,31 @@ function resolveVote(top, counts) {
       });
     return;
   }
-  if (top === null) finish(R.peace ? "all-lose" : "wolf", "同点で決めきれなかった…");
-  else if (top === "none") finish(R.peace ? "peace-win" : "wolf", R.peace ? "平和村を見破った！" : "ウルフはいたのに…");
-  else if (R.wolves.includes(top)) finish("citizen", "ウルフを捕まえた！");
-  else finish(R.peace ? "all-lose" : "wolf", R.peace ? "平和村だったのに…" : "市民を捕まえちゃった…");
+  if (top !== null && top !== "none" && R.wolves.includes(top)) { finish("citizen", "ウルフを捕まえた！"); return; }
+  if (R.peace) {
+    if (top === "none") finish("peace-win", "平和村を見破った！");
+    else finish("all-lose", top === null ? "同点で決めきれなかった…" : "平和村だったのに…");
+    return;
+  }
+  // ここから先はウルフ勝ちの判定。村人の逆転チャンスがあれば、お題当てで逆転できる
+  const reason = top === null ? "同点で決めきれなかった…"
+    : top === "none" ? "ウルフはいたのに…" : "村人を捕まえちゃった…";
+  if (S.citizenReversal) {
+    passTo("🙋", "村人のみんな", "ウルフ勝ちの判定だけど、まだ終わりじゃないよ。<br>ウルフのお題を当てたら村人の逆転勝ち！",
+      "", () => {
+        const decoys = decoyWords();
+        const opts = shuffle([R.wolfWord].concat(decoys)).map(w => ({label:w, value:w}));
+        showChoose({
+          cap:"🔄 村人の逆転チャンス", title:"ウルフのお題はどれ？",
+          sub:"みんなで相談して、話し合いから推理して当ててみて。<br>当たれば村人の逆転勝ち！",
+          options: opts, confirmLabel:"これだ！ ▶",
+          onConfirm: w => finish(w === R.wolfWord ? "citizen" : "wolf",
+            w === R.wolfWord ? "村人の逆転成功！" : reason + " 逆転も失敗…")
+        });
+      });
+    return;
+  }
+  finish("wolf", reason);
 }
 function decoyWords() {
   let words = [];
@@ -729,37 +796,38 @@ function finish(outcome, headline) {
     save();
   }
   const emoji = outcome === "citizen" ? "🎉" : outcome === "wolf" ? "🐺" : outcome === "peace-win" ? "🕊️" : "😵";
-  const title = outcome === "citizen" ? "市民の勝ち！" :
+  const title = outcome === "citizen" ? "村人の勝ち！" :
                 outcome === "wolf" ? "ウルフの勝ち！" :
                 outcome === "peace-win" ? "全員の勝ち！" : "全員負け…";
   $("result-emoji").textContent = emoji;
-  $("result-title").textContent = title;
-  const wolfNames = R.peace ? "今回はウルフがいない平和村でした"
-    : "ウルフは " + R.wolves.map(i => R.players[i] + "さん").join("と") + " でした";
-  $("result-sub").innerHTML = esc(headline) + "<br>" + esc(wolfNames);
-  $("res-citizen").textContent = R.citizen;
-  $("res-wolf").textContent = R.peace ? "（全員同じ）" : R.wolfWord;
+  $("result-title").innerHTML = furi(title);
+  const wolfNamesHtml = R.peace ? furi("今回はウルフがいない平和村でした")
+    : furi("ウルフは ") + R.wolves.map(i => esc(R.players[i]) + furi("さん")).join(furi("と")) + furi(" でした");
+  $("result-sub").innerHTML = furi(headline) + "<br>" + wolfNamesHtml;
+  $("res-citizen").innerHTML = furi(R.citizen);
+  $("res-wolf").innerHTML = R.peace ? furi("（全員同じ）") : furi(R.wolfWord);
   if (S.vote === "point") {
-    $("res-votes").innerHTML = "<table><tr><td>最多票（指差し）</td><td class=\"pt\">" +
-      esc(R.top === "none" ? "ウルフはいない" : R.top === null ? "同点" : R.players[R.top] + "さん") + "</td></tr></table>";
+    $("res-votes").innerHTML = "<table><tr><td>" + furi("最多票（指差し）") + "</td><td class=\"pt\">" +
+      (R.top === "none" ? furi("ウルフはいない") : R.top === null ? furi("同点") : esc(R.players[R.top]) + furi("さん")) + "</td></tr></table>";
   } else {
     $("res-votes").innerHTML = "<table>" + R.votes.map(v =>
-      "<tr><td>" + esc(R.players[v.voter]) + "さん</td><td>→</td><td class=\"pt\">" +
-      esc(v.target === "none" ? "ウルフはいない" : R.players[v.target] + "さん") +
+      "<tr><td>" + esc(R.players[v.voter]) + furi("さん") + "</td><td>→</td><td class=\"pt\">" +
+      (v.target === "none" ? furi("ウルフはいない") : esc(R.players[v.target]) + furi("さん")) +
       (R.wolves.includes(v.target) ? " 🐺" : "") + "</td></tr>").join("") + "</table>" +
-      (R.revoted ? '<p class="note">※ 再投票の内訳です</p>' : "");
+      (R.revoted ? '<p class="note">' + furi("※ 再投票の内訳です") + "</p>" : "");
   }
   const rows = R.players.map(n => ({n, d:R.deltas[n] || 0, total:S.scores[n] || 0}))
     .sort((a,b) => b.total - a.total);
-  $("res-scores").innerHTML = "<table><tr><th>名前</th><th class=\"pt\">今回</th><th class=\"pt\">累計</th></tr>" +
+  $("res-scores").innerHTML = "<table><tr><th>" + furi("名前") + "</th><th class=\"pt\">" + furi("今回") + "</th><th class=\"pt\">" + furi("累計") + "</th></tr>" +
     rows.map(r => "<tr><td>" + esc(r.n) + (R.wolves.includes(R.players.indexOf(r.n)) ? " 🐺" : "") +
       '</td><td class="pt">' + (r.d ? '<span class="plus">+' + r.d + "</span>" : "0") +
-      '</td><td class="pt">' + r.total + "点</td></tr>").join("") + "</table>";
+      '</td><td class="pt">' + r.total + furi("点") + "</td></tr>").join("") + "</table>";
   show("screen-result");
 }
 $("again-btn").onclick = () => startRound();
 $("to-home-btn").onclick = () => { renderHome(); show("screen-home"); };
 
+applyFuriToStatic();
 renderHome();
 </script>
 </body>
