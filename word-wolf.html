@@ -559,7 +559,8 @@ function startRound() {
     players, wolves: peace ? [] : wolves, wolfCount, peace,
     citizen: pair[0], wolfWord: peace ? pair[0] : pair[1],
     genreId: got.genreId, genreLabel: got.genreLabel,
-    votes: [], revoted: false, tied: null, scored: false, deltas: {}
+    votes: [], revoted: false, tied: null, scored: false, deltas: {},
+    revealOrder: shuffle(players.map((_, i) => i)), voteOrder: []
   };
   save();
   revealStep(0);
@@ -577,10 +578,11 @@ function passTo(emoji, name, sub, progress, cb) {
 }
 $("pass-btn").onclick = () => { if (passCb) { const cb = passCb; passCb = null; cb(); } };
 
-function revealStep(i) {
-  if (i >= R.players.length) { startTalk(S.time, furi("🗣️ 話し合いスタート！"), true); return; }
+function revealStep(step) {
+  if (step >= R.players.length) { startTalk(S.time, furi("🗣️ 話し合いスタート！"), true); return; }
+  const i = R.revealOrder[step];
   passTo("📱", R.players[i] + "さん", "スマホを受け取って、<br>他の人に見えないようにお題を確認してね。",
-    "お題配布 " + (i + 1) + " / " + R.players.length + "人目",
+    "お題配布 " + (step + 1) + " / " + R.players.length + "人目",
     () => {
       $("reveal-cap").innerHTML = esc(R.players[i]) + furi("さんのお題（ジャンル：") + furi(R.genreLabel) + "）";
       const word = R.wolves.includes(i) ? R.wolfWord : R.citizen;
@@ -598,7 +600,7 @@ function revealStep(i) {
       hold.onpointerdown = on; hold.onpointerup = off;
       hold.onpointerleave = off; hold.onpointercancel = off;
       hold.oncontextmenu = e => e.preventDefault();
-      $("reveal-done").onclick = () => revealStep(i + 1);
+      $("reveal-done").onclick = () => revealStep(step + 1);
     });
 }
 
@@ -688,12 +690,13 @@ function voteOptions(voterIdx) {
   let opts;
   if (R.tied) opts = R.tied.filter(v => v !== voterIdx);
   else opts = R.players.map((_, i) => i).filter(i => i !== voterIdx);
-  const list = opts.map(i => ({label:R.players[i] + "さん", html:esc(R.players[i]) + furi("さん"), value:i}));
+  const list = shuffle(opts).map(i => ({label:R.players[i] + "さん", html:esc(R.players[i]) + furi("さん"), value:i}));
   if (S.peace && (!R.tied || R.tied.includes("none"))) list.push({label:"🕊️ ウルフはいない", value:"none"});
   return list;
 }
 function startVote() {
   R.votes = [];
+  R.voteOrder = shuffle(R.players.map((_, i) => i));
   if (S.vote === "point") {
     showChoose({
       cap:"👉 一斉に指差し！", title:"最多票は誰？",
@@ -705,18 +708,19 @@ function startVote() {
   }
   voteStep(0);
 }
-function voteStep(i) {
-  if (i >= R.players.length) { tally(); return; }
+function voteStep(step) {
+  if (step >= R.players.length) { tally(); return; }
+  const i = R.voteOrder[step];
   passTo("🗳️", R.players[i] + "さん", "スマホを受け取って、<br>ウルフだと思う人にこっそり投票してね。",
-    "投票 " + (i + 1) + " / " + R.players.length + "人目" + (R.revoted ? "（再投票）" : ""),
+    "投票 " + (step + 1) + " / " + R.players.length + "人目" + (R.revoted ? "（再投票）" : ""),
     () => showChoose({
       capHtml:"🗳️ " + esc(R.players[i]) + furi("さんの投票"),
       title:"ウルフは誰だと思う？",
       sub: R.tied ? "同点だった人の中から選んでね。" : "他の人に見えないように選んでね。",
       options: voteOptions(i),
       confirmLabel:"投票する ▶",
-      progress:"投票 " + (i + 1) + " / " + R.players.length + "人目",
-      onConfirm: v => { R.votes.push({voter:i, target:v}); voteStep(i + 1); }
+      progress:"投票 " + (step + 1) + " / " + R.players.length + "人目",
+      onConfirm: v => { R.votes.push({voter:i, target:v}); voteStep(step + 1); }
     }));
 }
 function tally() {
@@ -747,6 +751,10 @@ function voteBreakdownHtml(showWolfMark) {
     (v.target === "none" ? furi("ウルフはいない") : esc(R.players[v.target]) + furi("さん")) +
     (showWolfMark && R.wolves.includes(v.target) ? " 🐺" : "") + "</td></tr>").join("") + "</table>" +
     (R.revoted ? '<p class="note">' + furi("※ 再投票の内訳です") + "</p>" : "");
+}
+function villagerNamesHtml() {
+  return R.players.map((n, i) => i).filter(i => !R.wolves.includes(i))
+    .map(i => esc(R.players[i]) + furi("さん")).join(furi("と"));
 }
 function topCountText() {
   if (S.vote === "point" || !R.counts) return "";
@@ -794,7 +802,8 @@ function resolveVote(top, counts) {
       : top === "none" ? furi("「ウルフはいない」が最多票…") + topCountText()
       : esc(R.players[top]) + furi("さんが最多票…") + topCountText();
     showVoteResult(vrTitle,
-      furi(reason + "<br>でも、村人の逆転チャンスがあるよ。"),
+      furi(reason + "<br>でも、村人の逆転チャンスがあるよ。") +
+        (top === null ? "<br>" + furi("村人は ") + villagerNamesHtml() + furi(" だよ。") : ""),
       () => passTo("🙋", "村人のみんな", "ウルフ勝ちの判定だけど、まだ終わりじゃないよ。<br>ウルフのお題を当てたら村人の逆転勝ち！",
       "", () => {
         const decoys = decoyWords();
@@ -846,7 +855,8 @@ function finish(outcome, headline) {
   $("result-title").innerHTML = furi(title);
   const wolfNamesHtml = R.peace ? furi("今回はウルフがいない平和村でした")
     : furi("ウルフは ") + R.wolves.map(i => esc(R.players[i]) + furi("さん")).join(furi("と")) + furi(" でした");
-  $("result-sub").innerHTML = furi(headline) + "<br>" + wolfNamesHtml;
+  $("result-sub").innerHTML = furi(headline) + "<br>" + wolfNamesHtml +
+    (R.top === null && !R.peace ? "<br>" + furi("村人は ") + villagerNamesHtml() + furi(" でした") : "");
   $("res-citizen").innerHTML = furi(R.citizen);
   $("res-wolf").innerHTML = R.peace ? furi("（全員同じ）") : furi(R.wolfWord);
   $("res-votes").innerHTML = voteBreakdownHtml(true);
