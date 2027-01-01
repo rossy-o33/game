@@ -441,7 +441,7 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
 #lobbyScreen>#playerList{flex:1 1 0;min-height:46px;overflow-y:auto;
  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:2px}
 #lobbyScreen>.lobbySettings,#lobbyScreen>.carPickHead,
-#lobbyScreen>#lobbyStart{flex:none}
+#lobbyScreen>.lobbyActions{flex:none}
 .playerList{display:flex;flex-direction:column;gap:5px}
 .playerRow{display:flex;align-items:center;gap:8px;padding:4px 8px;
  background:rgba(255,255,255,.09);border-radius:12px;min-height:46px;flex:none}
@@ -453,6 +453,12 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
  overflow:hidden;text-overflow:ellipsis}
 .playerRow .carThumb{width:64px;height:38px;flex:none;aspect-ratio:auto!important}
 .playerRow.off{opacity:.55}
+/* 準備OKバッジ：全員に同期表示（✅OK／⏳準備中／切断中） */
+.readyBadge{flex:none;font-size:12.5px;font-weight:900;border-radius:999px;
+ padding:4px 8px;white-space:nowrap;
+ background:rgba(255,255,255,.16);border:2px solid rgba(255,255,255,.4)}
+.readyBadge.ok{background:#2e9e5b;border-color:#a7f0b8}
+.readyBadge.wait{background:rgba(255,176,46,.28);border-color:#ffb02e;color:#ffe08a}
 .lobbySettings{display:flex;gap:6px}
 .lobbySettings .coursePick{flex:1.5;min-height:50px;padding:5px 10px}
 .lobbySettings .coursePick .cpName{font-size:16px}
@@ -460,7 +466,11 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
 #lobbyScreen>#lobbyCarList{flex:1.15 1 0;min-height:64px;overflow-y:auto;
  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
  align-content:start;padding:2px}
-#lobbyStart{min-height:52px;font-size:19px;flex:none;
+/* 下部固定：設定OKボタンとスタートボタン（最大10人でも常に見える） */
+.lobbyActions{display:flex;gap:6px}
+#lobbyReady{flex:1;min-height:52px;font-size:17px;white-space:nowrap;
+ box-shadow:0 -6px 18px rgba(0,0,0,.35)}
+#lobbyStart{flex:1.5;min-height:52px;font-size:17px;white-space:nowrap;
  box-shadow:0 -6px 18px rgba(0,0,0,.35)}
 /* 縦が短い画面（Safariのバー込み実効高さ）でも設定・スタートを守る */
 @media (max-height:700px){
@@ -470,7 +480,7 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
  .inviteHint{display:none}
  .inviteLink input{min-height:36px}
  .inviteLink button{min-height:36px}
- #lobbyStart{min-height:48px}
+ #lobbyReady,#lobbyStart{min-height:48px;font-size:15.5px}
 }
 .codeJoin{display:flex;gap:8px}
 .codeJoin input{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.18em;
@@ -588,7 +598,7 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
    <div class="sub" style="margin-top:8px">QRコードや招待リンクから来た場合は、コードが入っています。名前とキャラクターを確認して「参加」を押してください。</div>
   </div>
   <div id="onlineStatus" role="status"></div>
-  <div class="sub">最大10人。空きはCPUで補充できます（ホスト設定）。各自の自作マシンが見えます。登録車と記録はこのブラウザごとに分かれます。</div>
+  <div class="sub">最大10人。空きはCPUで補充できます（ホスト設定・CPUは自動OK）。ロビーで各自が「設定OK」を押し、全員OKになったらホストがスタートできます。各自の自作マシンが見えます。登録車と記録はこのブラウザごとに分かれます。</div>
  </section>
 
  <!-- ONLINE LOBBY -->
@@ -617,7 +627,10 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
    <button id="lobbyModify" style="min-height:36px;padding:5px 10px;font-size:14px">🔧 改造</button>
    <button id="lobbyNew" style="min-height:36px;padding:5px 10px;font-size:14px">＋ 新規</button></div>
   <div class="carCards" id="lobbyCarList"></div>
-  <button id="lobbyStart" class="primary">ゲームスタート！</button>
+  <div class="lobbyActions">
+   <button id="lobbyReady" class="primary">✅ 設定OK！</button>
+   <button id="lobbyStart" class="primary">全員OKでスタート</button>
+  </div>
  </section>
 
  <!-- RACE -->
@@ -1532,6 +1545,16 @@ function sanitizeDesign(raw){
 function onlineCpuCount(humans,setting){
  return Math.max(0,Math.min(setting||0,10-(humans||0)));
 }
+/* 準備OKの集計：接続中の人間だけが対象（CPUは自動OK、切断中は
+   スタート対象外なので数えない）。全員OKでだけスタートできる */
+function onlineReadyState(players){
+ var connected=(players||[]).filter(function(p){return p&&p.connected;});
+ var waiting=connected.filter(function(p){return !p.ready;});
+ return{total:connected.length,
+  ready:connected.length-waiting.length,
+  waiting:waiting.map(function(p){return p.name||'ゲスト';}),
+  allReady:connected.length>0&&waiting.length===0};
+}
 function normalizeRoomCode(v){
  return String(v||'').toUpperCase().replace(/[^A-Z2-9]/g,'').slice(0,6);
 }
@@ -1560,6 +1583,7 @@ if(typeof module!=='undefined'&&module.exports){
   landingShock:landingShock,
   groundY:groundY,groundSlope:groundSlope,segAt:segAt,cloneDesign:cloneDesign,
   sanitizeDesign:sanitizeDesign,onlineCpuCount:onlineCpuCount,
+  onlineReadyState:onlineReadyState,
   normalizeRoomCode:normalizeRoomCode,cpuLevelLabel:cpuLevelLabel};
 }
 
@@ -6098,15 +6122,40 @@ function sendOnline(obj){
  return false;
 }
 function sendOnlineProfile(){
+ var car=onlineCarDesign();
+ /* 機体・キャラクターを変えたら自分のOKは解除（サーバー側でも同じ） */
+ var me=online.players.filter(function(p){
+  return p.id===online.youId;})[0];
+ if(me&&(me.driver!==state.driver||
+    JSON.stringify(sanitizeDesign(me.car))!==
+    JSON.stringify(sanitizeDesign(car))))
+  me.ready=false;
  sendOnline({type:'profile',name:state.name,driver:state.driver,
-  car:onlineCarDesign()});
+  car:car});
 }
 function sendOnlineSettings(patch){
- /* ホストのローカル表示は即時反映し、サーバー経由で全員に同期 */
+ /* ホストのローカル表示は即時反映し、サーバー経由で全員に同期。
+    コース／CPU設定が実際に変わったら全員のOKを解除する */
+ var changed=Object.keys(patch).some(function(k){
+  return online.settings[k]!==patch[k];});
  Object.keys(patch).forEach(function(k){online.settings[k]=patch[k];});
  if(patch.course!==undefined){state.course=patch.course;
   lsSet('mr1a_course',patch.course);}
+ if(changed)online.players.forEach(function(p){p.ready=false;});
  sendOnline(Object.assign({type:'settings'},patch));
+ renderLobby();
+}
+/* 準備OKの切り替え（設定が終わったらOK、全員OKでホストが開始） */
+function toggleOnlineReady(){
+ var me=online.players.filter(function(p){
+  return p.id===online.youId;})[0];
+ if(!me)return;
+ var next=!me.ready;
+ if(!sendOnline({type:'ready',ready:next})){
+  setOnlineStatus('接続が切れています。再接続を待ってください。');
+  return;
+ }
+ me.ready=next; /* サーバーの同期で確定するまでの即時表示 */
  renderLobby();
 }
 function inviteLink(){return INVITE_BASE+'?room='+online.code;}
@@ -6148,11 +6197,17 @@ function renderLobby(){
  drawInviteQR();
  var host=isOnlineHost();
  var humans=online.players.length;
- var cpuN=onlineCpuCount(humans,online.settings.cpuCount);
+ var ready=onlineReadyState(online.players);
+ var cpuN=onlineCpuCount(ready.total,online.settings.cpuCount);
+ var connected=!!(online.ws&&online.ws.readyState===1);
+ var offN=humans-ready.total;
  setOnlineStatus(
-  (online.ws&&online.ws.readyState===1?'接続中':'再接続中…')+
-  '・'+humans+'人参加'+(cpuN?'＋CPU'+cpuN+'台':'')+
-  (host?'・あなたがホストです':'・ホストのスタート待ち'));
+  (connected?'接続中':'再接続中…')+
+  '・'+humans+'人参加'+(cpuN?'＋CPU'+cpuN+'台（自動OK）':'')+
+  '・OK '+ready.ready+'/'+ready.total+
+  (ready.allReady?'・全員OK！'
+   :ready.waiting.length?'（'+ready.waiting.join('・')+'待ち）':'')+
+  (offN?'・切断中'+offN+'人':''));
  var list=$('playerList');list.innerHTML='';
  online.players.forEach(function(p){
   var row=document.createElement('div');
@@ -6161,9 +6216,12 @@ function renderLobby(){
    ASSETS[p.driver||'cat']+'">'+
    '<div class="pMain"><div class="pName">'+esc(p.name)+
    (p.id===online.youId?'（あなた）':'')+
-   (p.host?' 👑ホスト':'')+(p.connected?'':'（切断中）')+'</div>'+
+   (p.host?' 👑ホスト':'')+'</div>'+
    '<div class="pCar">'+esc(p.car?p.car.name:'')+'（'+
    (DRIVERS[p.driver]||'')+'）</div></div>'+
+   '<span class="readyBadge '+
+   (p.connected?(p.ready?'ok':'wait'):'off')+'">'+
+   (p.connected?(p.ready?'✅ OK':'⏳ 準備中'):'切断中')+'</span>'+
    (p.car?carThumbHTML(sanitizeDesign(p.car)):'');
   list.appendChild(row);
  });
@@ -6176,11 +6234,24 @@ function renderLobby(){
    ?'（実際は'+cpuN+'台）':'');
  $('coursePickOnline').disabled=!host;
  $('cpuPickOnline').disabled=!host;
+ var me=online.players.filter(function(p){
+  return p.id===online.youId;})[0];
+ var myReady=!!(me&&me.ready);
+ var readyBtn=$('lobbyReady');
+ readyBtn.disabled=!connected||online.phase==='racing';
+ readyBtn.textContent=myReady?'✅ OK済み（取消）':'✅ 設定OK！';
+ readyBtn.className=myReady?'sel':'primary';
  var startBtn=$('lobbyStart');
- startBtn.disabled=!host;
+ /* 全員OKになるまでホストでもスタートできない（理由はボタンと
+    ステータス行の「○○待ち」で表示。サーバー側でも防ぐ） */
+ startBtn.disabled=!host||!ready.allReady||!connected;
  startBtn.textContent=host
-  ?'ゲームスタート！（'+(humans+cpuN)+'台）'
-  :'ホストのスタート待ち…';
+  ?(ready.allReady
+    ?'ゲームスタート！（'+(ready.total+cpuN)+'台）'
+    :'全員OKでスタート（'+ready.ready+'/'+ready.total+'）')
+  :(ready.allReady
+    ?'全員OK！ホストのスタート待ち'
+    :'ホストのスタート待ち…（OK '+ready.ready+'/'+ready.total+'）');
  /* 自分のマシン選択（適性率はロビーのコース基準） */
  state.course=online.settings.course;
  var grid=$('lobbyCarList');
@@ -6549,7 +6620,7 @@ function finishOnlineRace(){
  $('resultHome').textContent='退出してホーム';
  $('resultDetail').innerHTML=
   '<b>オンライン対戦の結果です。</b><br>'+
-  '<span class="sub">再戦はロビーへ戻って、ホストがもう一度スタートします。'+
+  '<span class="sub">再戦はロビーへ戻って、全員が「設定OK」を押したらホストがスタートします。'+
   'マシンを直したい場合は「ガレージで直す」から、保存するとロビーに戻ります。</span>';
  lastResult={courseIndex:online.race.course,
   cleared:myResult.finishTime!==null&&myResult.finishTime!==undefined,
@@ -6583,8 +6654,17 @@ $('cpuPickOnline').onclick=function(){
  SFX.click();openCpuSheet('lobby');};
 $('lobbyModify').onclick=function(){SFX.click();openGarage('lobby','modify');};
 $('lobbyNew').onclick=function(){SFX.click();openGarage('lobby','new');};
+$('lobbyReady').onclick=function(){
+ SFX.click();toggleOnlineReady();};
 $('lobbyStart').onclick=function(){
  if(!isOnlineHost()){showMsg('スタートできるのはホストだけです');return;}
+ var ready=onlineReadyState(online.players);
+ if(!ready.allReady){
+  showMsg('まだOKしていない人がいます：'+
+   (ready.waiting.join('・')||'参加者待ち')+
+   '\n全員OKになったらスタートできます');
+  return;
+ }
  SFX.click();
  if(!sendOnline({type:'start'}))
   setOnlineStatus('接続が切れています。再接続を待ってください。');
@@ -6625,6 +6705,9 @@ window.__mr={startRace:startRace,stepRacer:stepRacer,DEFAULTS:DEFAULTS,
  buildPalette:buildPalette,getCarMeta:function(){return carMeta;},
  getRace:function(){return race;},setInput:function(v){input=v;},
  getOnline:function(){return online;},renderLobby:renderLobby,
+ toggleOnlineReady:toggleOnlineReady,
+ sendOnlineSettings:sendOnlineSettings,
+ sendOnlineProfile:sendOnlineProfile,
  openCourseSheet:openCourseSheet,openCpuSheet:openCpuSheet,
  openGarage:openGarage,returnFromGarage:returnFromGarage,
  toast:toast,startOnlineRace:startOnlineRace,
