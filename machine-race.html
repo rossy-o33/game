@@ -279,8 +279,11 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
  touch-action:none;pointer-events:none}
 #raceTopBtns{position:absolute;right:calc(8px + env(safe-area-inset-right));
  top:calc(112px + env(safe-area-inset-top));z-index:5;display:flex;flex-direction:column;gap:8px}
-#raceTopBtns button{min-height:50px;padding:8px 14px;font-size:16px;border-radius:12px;
- background:rgba(13,38,60,.78)}
+#raceTopBtns button{width:126px;min-height:48px;padding:8px 10px;font-size:15.5px;
+ border-radius:12px;background:rgba(13,38,60,.78);white-space:nowrap}
+/* リタイア確認中（1回目タップ後）：赤くして「もう一度で確定」と分かるように */
+#btnRetire.armed{background:#c62828;border-color:#ffd93d;color:#fff}
+#btnRetire:disabled{opacity:.55}
 #countdown{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:4;
  font-size:clamp(72px,24vw,130px);font-weight:900;text-shadow:0 6px 0 rgba(0,0,0,.3);pointer-events:none}
 /* 実況コメント欄：レース表示と操作ボタンの間の固定帯。
@@ -639,8 +642,9 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
    <canvas id="cv"></canvas>
    <div id="countdown"></div>
    <div id="raceTopBtns">
+    <button id="btnRespawn" title="チェックポイントに戻る（パーツ再装着）">復帰</button>
+    <button id="btnRetire" title="このレースを終える（2回押して確定）">リタイア</button>
     <button id="btnExit">やめる</button>
-    <button id="btnRespawn">復帰</button>
    </div>
   </div>
   <div id="raceComments" aria-live="polite"><span class="rcLabel">実況</span><div id="raceCommentList"></div></div>
@@ -1555,6 +1559,16 @@ function onlineReadyState(players){
   waiting:waiting.map(function(p){return p.name||'ゲスト';}),
   allReady:connected.length>0&&waiting.length===0};
 }
+/* 順位の比較：ゴール済み（タイム順）＞走行中（進んだ順）＞リタイア（進んだ順）。
+   リタイアは最下位扱いで、進まない時の回避に使っても順位で得はしない */
+function rankCompare(a,b){
+ var af=a.finishTime!==null&&a.finishTime!==undefined;
+ var bf=b.finishTime!==null&&b.finishTime!==undefined;
+ if(af&&bf)return a.finishTime-b.finishTime;
+ if(af)return -1;if(bf)return 1;
+ if(!!a.retired!==!!b.retired)return a.retired?1:-1;
+ return (b.x||0)-(a.x||0);
+}
 function normalizeRoomCode(v){
  return String(v||'').toUpperCase().replace(/[^A-Z2-9]/g,'').slice(0,6);
 }
@@ -1583,7 +1597,7 @@ if(typeof module!=='undefined'&&module.exports){
   landingShock:landingShock,
   groundY:groundY,groundSlope:groundSlope,segAt:segAt,cloneDesign:cloneDesign,
   sanitizeDesign:sanitizeDesign,onlineCpuCount:onlineCpuCount,
-  onlineReadyState:onlineReadyState,
+  onlineReadyState:onlineReadyState,rankCompare:rankCompare,
   normalizeRoomCode:normalizeRoomCode,cpuLevelLabel:cpuLevelLabel};
 }
 
@@ -4788,7 +4802,8 @@ function makeRacer(design,name,isPlayer,skill,startX){
   x:startX,y:0,vx:0,vy:0,angle:0,va:0,grounded:true,fuel:100,heat:0,heatWarned:false,
   overheated:false,overheatT:0,
   partsState:design.parts.map(function(p){return{part:p,damage:0,warned:false,detached:false};}),
-  checkpoint:0,finishTime:null,maxJump:0,jumpStartX:null,airAngle:0,flips:0,
+  checkpoint:0,finishTime:null,retired:false,retireTime:null,
+  maxJump:0,jumpStartX:null,airAngle:0,flips:0,
   maxShock:0,shockCount:0,
   breaks:[],stuckT:0,flipT:0,boosting:false,braking:false,wheelRot:0,propRot:Math.random()*6.283,
   fuelTaken:{},zoneType:'',maxSpeedKmh:0,postureT:0,exhaustT:0,splashT:0,boostPhase:Math.random(),
@@ -4888,10 +4903,83 @@ function respawn(r){
  reattachParts(r);r.fuel=Math.max(r.fuel,fuelCapacity(r.an.counts)*0.45);
  if(r.isPlayer)toast('チェックポイントから復帰','パーツ再装着（応力はそのまま）');
 }
-function manualRespawn(){if(race&&race.phase==='run')respawn(race.racers[0]);}
+function manualRespawn(){
+ if(!race||race.phase!=='run')return;
+ var p=race.racers[0];
+ if(p.retired||p.finishTime!==null)return;
+ setRetireArmed(false);
+ respawn(p);
+}
 respawnBtn.onclick=function(){manualRespawn();};
+/* リタイア（進まない時の回避）：誤タップ防止に2段階タップ。
+   役割分担：復帰＝チェックポイントに戻って続行／
+   リタイア＝このレースを終える（1人は結果画面へ、オンラインは
+   部屋に残って観戦し結果→ロビー再戦）／やめる・退出＝レース自体を離れる */
+var retireBtn=$('btnRetire'),retireArmedUntil=0,retireTimer=0,retireBtnState='';
+function setRetireArmed(on){
+ retireArmedUntil=on?Date.now()+3500:0;
+ clearTimeout(retireTimer);
+ if(on)retireTimer=setTimeout(function(){setRetireArmed(false);},3600);
+ retireBtnState='';updateRetireBtn();
+}
+function updateRetireBtn(){
+ if(!retireBtn)return;
+ var showBtn=!!(race&&!race.test);
+ var p=race&&race.racers[0];
+ var armed=Date.now()<retireArmedUntil;
+ var state=!showBtn?'hidden'
+  :p.retired?'retired'
+  :p.finishTime!==null?'finished'
+  :armed?'armed':'ready';
+ if(state===retireBtnState)return;
+ retireBtnState=state;
+ retireBtn.style.display=showBtn?'':'none';
+ retireBtn.disabled=state==='retired'||state==='finished';
+ retireBtn.classList.toggle('armed',state==='armed');
+ retireBtn.textContent=state==='retired'?'リタイア済み'
+  :state==='finished'?'ゴール済み'
+  :state==='armed'?'もう一度で確定':'リタイア';
+}
+function doRetire(){
+ if(!race||race.test)return false;
+ var p=race.racers[0];
+ if(p.retired||p.finishTime!==null)return false;
+ setRetireArmed(false);
+ p.retired=true;p.retireTime=race.time;
+ p.vx*=0.25;p.boosting=false;
+ input.l=0;input.r=0;input.b=0;input.br=0;
+ updateRetireBtn();
+ if(race.online){
+  /* 部屋には残る：他プレイヤーのレースは止めず、結果→ロビー再戦へ。
+     ホストでもCPU計算・同期はこのまま続ける（raceは止めない） */
+  sendOnline({type:'retire',x:Math.round(p.x),
+   retireTime:+race.time.toFixed(1),
+   maxSpeedKmh:Math.round(p.maxSpeedKmh),
+   maxJump:+p.maxJump.toFixed(1),breaks:p.breaks.length});
+  toast('🏳 リタイアしました',
+   '部屋に残ってみんなのゴールを待ちます（最下位扱い）');
+ }else{
+  toast('🏳 リタイア','結果画面へ進みます');
+  finishRace();
+ }
+ return true;
+}
+retireBtn.onclick=function(){
+ if(!race||race.test)return;
+ var p=race.racers[0];
+ if(p.retired||p.finishTime!==null)return;
+ if(Date.now()>=retireArmedUntil){
+  setRetireArmed(true);SFX.click();
+  toast('🏳 リタイアしますか？',race.online
+   ?'もう一度押すと確定。部屋に残って観戦します（最下位扱い）'
+   :'もう一度押すと確定して結果画面へ（最下位扱い）');
+  return;
+ }
+ doRetire();
+};
 $('btnExit').onclick=function(){
- if(!race)return;var wasTest=race.test,wasOnline=race.online;race=null;
+ if(!race)return;setRetireArmed(false);
+ var wasTest=race.test,wasOnline=race.online;race=null;
  if(wasOnline){leaveOnlineRoom();show('homeScreen');return;}
  show(wasTest?'garageScreen':'homeScreen');
 };
@@ -4922,6 +5010,7 @@ function beginRace(course,courseIndex,racers,opt){
   opt:opt,fuelCans:[],syncT:0,raceId:opt.raceId||0};
  for(var fx=5200;fx<course.length-1200;fx+=5200)race.fuelCans.push(fx);
  $('btnExit').textContent=race.online?'退出':'やめる';
+ setRetireArmed(false);updateRetireBtn();
  renderRaceComments();
  /* 保存完了などの汎用メッセージがレース画面に残らないように消す */
  $('toast').classList.remove('on');clearTimeout(toastTimer);
@@ -4964,7 +5053,8 @@ function cpuInput(r,dt){
  return inp;
 }
 function stepRacer(r,dt){
- if(r.finishTime!==null){r.vx*=Math.pow(0.4,dt);r.x+=r.vx*dt;
+ if(r.finishTime!==null||r.retired){r.vx*=Math.pow(0.4,dt);r.x+=r.vx*dt;
+  r.boosting=false;
   r.propRot=(r.propRot+propSpeed(r.vx,false)*dt)%(Math.PI*2);return;}
  var inp=r.isPlayer?input:cpuInput(r,dt);
  var course=race.course,seg=segAt(course,r.x),type=seg.type;
@@ -5369,7 +5459,7 @@ function stepRacer(r,dt){
     burst(fx,groundY(course,fx)-40,10,['#ffb02e','#fff3a0'],150,0.6,4,110);}
   }
  });
- if(r.x>=course.length&&r.finishTime===null){
+ if(r.x>=course.length&&r.finishTime===null&&!r.retired){
   r.finishTime=race.time;
   if(r.isPlayer){SFX.goal();
    burst(r.x,r.y-90,42,['#ffd93d','#e86aa8','#29b6f6','#7ee787','#f06423'],
@@ -5398,6 +5488,7 @@ function stepRacer(r,dt){
 function raceLoop(now){
  if(!race)return;
  updateBoostBtn(); /* ブースターの脱落・修理に追随（変化した時だけDOM更新） */
+ updateRetireBtn(); /* ゴール／リタイア／確認期限切れに追随 */
  var dt=Math.min(0.04,(now-race.last)/1000);race.last=now;
  if(race.phase==='count'){
   race.countT-=dt;
@@ -5451,10 +5542,7 @@ function raceLoop(now){
   race.particles=race.particles.filter(function(p){return p.life>0;});
   race.shake*=Math.pow(0.001,dt);if(race.shake<0.05)race.shake=0;
   /* 順位変動の演出（浮上したら知らせる） */
-  var sortedNow=race.racers.slice().sort(function(a,b){
-   if(a.finishTime!==null&&b.finishTime!==null)return a.finishTime-b.finishTime;
-   if(a.finishTime!==null)return -1;if(b.finishTime!==null)return 1;
-   return b.x-a.x;});
+  var sortedNow=race.racers.slice().sort(rankCompare);
   var rankNow=sortedNow.indexOf(race.racers[0])+1;
   if(rankNow!==race.playerRank){
    if(rankNow<race.playerRank&&race.time>3&&race.time>race.rankToastT&&
@@ -5639,7 +5727,7 @@ function drawMachine(r,sx,sy,t){
  ctx.restore();
  /* 名前タグ */
  ctx.save();ctx.font='bold 27px -apple-system,sans-serif';
- var label=r.name,tw=ctx.measureText(label).width+34;
+ var label=r.name+(r.retired?' 🏳リタイア':''),tw=ctx.measureText(label).width+34;
  ctx.fillStyle=r.isPlayer?'rgba(120,80,0,.88)':'rgba(13,38,60,.78)';
  rr(sx-tw/2,sy-150,tw,44,22);ctx.fill();
  ctx.strokeStyle=r.color;ctx.lineWidth=3;ctx.stroke();
@@ -5661,9 +5749,18 @@ var ZONE_COLORS={flat:['#b97a45','#6e4429'],hill:['#a8703f','#654026'],
  cloud:['#ffffff','#c2dff2']};
 function drawRace(){
  var course=race.course,player=race.racers[0],t=race.time;
- var targetCamX=player.x-W*0.34;
+ /* リタイア後は先頭の走行中マシンを観戦（自分の停止位置で固まらない）。
+    ホストがリタイアしてもCPU計算・同期は止まらない */
+ var focus=player;
+ if(player.retired){
+  var alive=race.racers.filter(function(r){
+   return !r.retired&&r.finishTime===null;})
+   .sort(function(a,b){return b.x-a.x;})[0];
+  if(alive)focus=alive;
+ }
+ var targetCamX=focus.x-W*0.34;
  race.camX+=(targetCamX-race.camX)*0.12;
- var targetCamY=Math.max(-460,Math.min(280,player.y-H*0.56));
+ var targetCamY=Math.max(-460,Math.min(280,focus.y-H*0.56));
  race.camY+=(targetCamY-race.camY)*0.08;
  var sx=cv.width/W;ctx.setTransform(sx,0,0,sx,0,0);
  var theme=themeOf(course.index||0);
@@ -5889,10 +5986,7 @@ function drawHUD(player,t){
  var dpr=VIEW.dpr,cw=VIEW.cssW;
  ctx.setTransform(dpr,0,0,dpr,0,0);
  var course=race.course;
- var sorted=race.racers.slice().sort(function(a,b){
-  if(a.finishTime!==null&&b.finishTime!==null)return a.finishTime-b.finishTime;
-  if(a.finishTime!==null)return -1;if(b.finishTime!==null)return 1;
-  return b.x-a.x;});
+ var sorted=race.racers.slice().sort(rankCompare);
  var rank=sorted.indexOf(player)+1;
  ctx.textAlign='center';ctx.textBaseline='middle';
  /* 順位（変動直後は光る） */
@@ -5970,10 +6064,7 @@ function drawHUD(player,t){
 function finishRace(){
  if(!race||race.test)return;
  var course=race.course,racers=race.racers;
- var sorted=racers.slice().sort(function(a,b){
-  if(a.finishTime!==null&&b.finishTime!==null)return a.finishTime-b.finishTime;
-  if(a.finishTime!==null)return -1;if(b.finishTime!==null)return 1;
-  return b.x-a.x;});
+ var sorted=racers.slice().sort(rankCompare);
  var maxJumpR=racers.slice().sort(function(a,b){return b.maxJump-a.maxJump;})[0];
  var maxSpeedR=racers.slice().sort(function(a,b){return b.maxSpeedKmh-a.maxSpeedKmh;})[0];
  var maxBreakR=racers.slice().sort(function(a,b){return b.breaks.length-a.breaks.length;})[0];
@@ -6021,7 +6112,8 @@ function finishRace(){
   (unlockMsg?'<div class="rankEmpty" style="font-weight:900;color:#ffd93d">'+
    esc(unlockMsg)+'</div>':'')+
   rankingsHTML(records,highlights,race.courseIndex);
- $('resultTitle').textContent='結果：'+rank+'位 / '+racers.length+'台（'+course.name+'）';
+ $('resultTitle').textContent=(player.retired?'🏳 リタイア：':'結果：')+
+  rank+'位 / '+racers.length+'台（'+course.name+'）';
  var html='';
  sorted.forEach(function(r,i){
   html+='<div class="resRow'+(r.isPlayer?' me':'')+'">'+
@@ -6029,6 +6121,7 @@ function finishRace(){
    '<span class="resName">'+esc(r.name)+'</span>'+
    '<span class="resCar">'+esc(r.design.name)+'</span>'+
    '<span class="resTime">'+(r.finishTime!==null?fmtTime(r.finishTime):
+   (r.retired?'🏳 リタイア ':'')+
    Math.round(Math.min(100,r.x/course.length*100))+'%地点')+'</span></div>'+
    '<div class="resSub">最高速度 '+Math.round(r.maxSpeedKmh)+'km/h　最大飛距離 '+
    r.maxJump.toFixed(1)+'m　壊れた '+r.breaks.length+'回　'+title(r,i)+'</div></div>';
@@ -6037,7 +6130,7 @@ function finishRace(){
  /* 「次へ」：クリアしたら同じ車のまま次コースのレース設定へ。
     最終コース（100）クリアは全クリア表示 */
  var nextBtn=$('nextBtn');
- $('againBtn').textContent='もう一度';
+ $('againBtn').textContent=player.retired?'レース設定へ':'もう一度';
  $('resultHome').textContent='ホーム';
  lastResult={courseIndex:race.courseIndex,
   cleared:player.finishTime!==null};
@@ -6053,7 +6146,12 @@ function finishRace(){
  }else{
   nextBtn.style.display='none';
  }
- var detail='<b>あなたの最高速度：'+Math.round(player.maxSpeedKmh)+' km/h</b>'+
+ var detail=(player.retired
+  ?'<b>🏳 リタイアしました</b>（'+
+   Math.round(Math.min(100,player.x/course.length*100))+
+   '%地点・最下位扱い）。進まない時は「復帰」でチェックポイントに'+
+   '戻るか、ガレージで組み直して再挑戦しよう。<br>':'')+
+  '<b>あなたの最高速度：'+Math.round(player.maxSpeedKmh)+' km/h</b>'+
   (player.maxShock>=5?'　<b>最大着地衝撃：'+Math.round(player.maxShock)+
    '</b>（'+player.shockCount+'回）':'　着地衝撃：ほぼ無傷')+'<br>'+
   '<b>あなたの壊れた記録</b><br>';
@@ -6386,6 +6484,19 @@ function onOnlineMessage(msg){
   }
   return;
  }
+ if(msg.type==='retired'){
+  if(race&&race.online){
+   var rr2=race.racers.filter(function(x){return x.onlineId===msg.id;})[0];
+   if(rr2){rr2.retired=true;
+    if(msg.result){
+     rr2.maxSpeedKmh=Math.max(rr2.maxSpeedKmh,msg.result.maxSpeedKmh||0);
+     rr2.maxJump=Math.max(rr2.maxJump,msg.result.maxJump||0);
+    }}
+   if(msg.id!==online.youId)
+    toast('🏳 '+(rr2?rr2.name:'誰か')+' がリタイア','');
+  }
+  return;
+ }
  if(msg.type==='error'){
   if(msg.code==='racing'){
    setOnlineStatus('レース中です。終わったら自動で参加します…');
@@ -6411,7 +6522,7 @@ function racerState(r){
  return{x:Math.round(r.x),y:Math.round(r.y),
   vx:Math.round(r.vx),vy:Math.round(r.vy),
   angle:+r.angle.toFixed(3),va:+r.va.toFixed(3),
-  finishTime:r.finishTime,
+  finishTime:r.finishTime,retired:!!r.retired,
   detached:r.partsState.map(function(s,i){return s.detached?i:-1;})
    .filter(function(i){return i>=0;}),
   boosting:!!r.boosting,braking:!!r.braking,
@@ -6448,6 +6559,7 @@ function applyRemoteState(id,st){
  r.boosting=!!st.boosting;r.braking=!!st.braking;
  if(st.finishTime!==null&&st.finishTime!==undefined)
   r.finishTime=st.finishTime;
+ if(st.retired)r.retired=true;
  r.maxSpeedKmh=Math.max(r.maxSpeedKmh,st.maxSpeedKmh||0);
  r.maxJump=Math.max(r.maxJump,st.maxJump||0);
  var detached={};
@@ -6461,7 +6573,7 @@ function applyRemoteState(id,st){
 }
 /* 他プレイヤー／他端末計算CPUの補間表示（予測＋なめらかに寄せる） */
 function stepGhost(r,dt){
- if(r.finishTime!==null){
+ if(r.finishTime!==null||r.retired){
   r.vx*=Math.pow(0.4,dt);r.x+=r.vx*dt;
   r.propRot=(r.propRot+propSpeed(r.vx,false)*dt)%(Math.PI*2);
   return;
@@ -6508,6 +6620,12 @@ function startOnlineRace(raceInfo,resume){
   /* CPUはホストだけ計算。ホスト交代時はこの判定を更新する */
   r.simulated=isMe||(entry.kind==='cpu'&&isOnlineHost());
   if(entry.kind==='cpu')r.topFactor=strength.top;
+  var prev=(raceInfo.results||{})[entry.id];
+  if(prev){
+   if(prev.retired)r.retired=true;
+   if(prev.finishTime!==null&&prev.finishTime!==undefined)
+    r.finishTime=prev.finishTime;
+  }
   r.y=groundY(course,r.x)-r.bottom;
   return r;
  }
@@ -6530,6 +6648,7 @@ function startOnlineRace(raceInfo,resume){
    var me=racers[0];
    me.x=mine.x;me.y=mine.y;me.vx=mine.vx;me.vy=mine.vy;
    me.angle=mine.angle;me.finishTime=mine.finishTime;
+   if(mine.retired)me.retired=true;
   }
   Object.keys(raceInfo.lastStates).forEach(function(id){
    applyRemoteState(id,raceInfo.lastStates[id]);});
@@ -6556,17 +6675,13 @@ function refreshOnlineSimulation(){
 }
 function finishOnlineRace(){
  if(!online.race)return;
+ online.phase='result';
  online.resultShownFor=online.race.raceId;
  var course=COURSES[online.race.course];
  var results=online.race.results||{};
  var entries=(online.race.entries||[]).slice();
  var sorted=entries.sort(function(a,b){
-  var ra=results[a.id]||{},rb=results[b.id]||{};
-  var fa=ra.finishTime,fb=rb.finishTime;
-  if(fa!==null&&fa!==undefined&&fb!==null&&fb!==undefined)return fa-fb;
-  if(fa!==null&&fa!==undefined)return -1;
-  if(fb!==null&&fb!==undefined)return 1;
-  return (rb.x||0)-(ra.x||0);
+  return rankCompare(results[a.id]||{},results[b.id]||{});
  });
  var myRank=sorted.map(function(e){return e.id;}).indexOf(online.youId)+1;
  var me=race&&race.online?race.racers[0]:null;
@@ -6595,8 +6710,8 @@ function finishOnlineRace(){
  banner.classList.toggle('on',bannerLines.length>0);
  $('resultRecords').innerHTML=
   rankingsHTML(records,highlights,online.race.course);
- $('resultTitle').textContent='結果：'+myRank+'位 / '+sorted.length+
-  '台（'+course.name+'・オンライン）';
+ $('resultTitle').textContent=(myResult.retired?'🏳 リタイア：':'結果：')+
+  myRank+'位 / '+sorted.length+'台（'+course.name+'・オンライン）';
  $('resultList').innerHTML=sorted.map(function(e,i){
   var r=results[e.id]||{};
   var carName=e.kind==='cpu'
@@ -6609,7 +6724,8 @@ function finishOnlineRace(){
    '<span class="resTime">'+
    (r.finishTime!==null&&r.finishTime!==undefined
      ?fmtTime(r.finishTime)
-     :Math.round(Math.min(100,(r.x||0)/course.length*100))+'%地点')+
+     :(r.retired?'🏳 リタイア ':'')+
+      Math.round(Math.min(100,(r.x||0)/course.length*100))+'%地点')+
    '</span></div>'+
    '<div class="resSub">最高速度 '+Math.round(r.maxSpeedKmh||0)+
    'km/h　最大飛距離 '+(+(r.maxJump||0)).toFixed(1)+
@@ -6619,6 +6735,9 @@ function finishOnlineRace(){
  $('againBtn').textContent='🌐 ロビーへ戻る（再戦）';
  $('resultHome').textContent='退出してホーム';
  $('resultDetail').innerHTML=
+  (myResult.retired
+   ?'<b>🏳 リタイアしました</b>（最下位扱い）。部屋には残っているので、'+
+    'ロビーへ戻って再戦できます。<br>':'')+
   '<b>オンライン対戦の結果です。</b><br>'+
   '<span class="sub">再戦はロビーへ戻って、全員が「設定OK」を押したらホストがスタートします。'+
   'マシンを直したい場合は「ガレージで直す」から、保存するとロビーに戻ります。</span>';
@@ -6710,7 +6829,8 @@ window.__mr={startRace:startRace,stepRacer:stepRacer,DEFAULTS:DEFAULTS,
  sendOnlineProfile:sendOnlineProfile,
  openCourseSheet:openCourseSheet,openCpuSheet:openCpuSheet,
  openGarage:openGarage,returnFromGarage:returnFromGarage,
- toast:toast,startOnlineRace:startOnlineRace,
+ toast:toast,startOnlineRace:startOnlineRace,doRetire:doRetire,
+ updateRetireBtn:updateRetireBtn,
  applyRemoteState:applyRemoteState,finishOnlineRace:finishOnlineRace,
  onOnlineMessage:onOnlineMessage,stepGhost:stepGhost};
 buildPalette();
