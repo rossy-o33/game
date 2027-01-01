@@ -325,6 +325,11 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
 .ctl.pressed{filter:brightness(1.35);transform:scale(.93)}
 /* RESULT / RANKING */
 #resultScreen,#rankScreen{background:linear-gradient(180deg,#17456b,#0d263c)}
+/* 結果画面：10人分の順位表でボタンが埋もれないよう、操作ボタンを下部固定 */
+#resultScreen .menu{position:sticky;bottom:0;z-index:6;gap:8px;
+ padding:8px 0 calc(2px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+ background:linear-gradient(180deg,rgba(13,38,60,0),rgba(13,38,60,.96) 26%)}
+#resultScreen .menu button{min-height:50px;padding:10px 12px}
 #recordBanner{display:none;background:linear-gradient(180deg,#ffb02e,#f06423);
  border:3px solid #fff3a0;border-radius:16px;padding:12px 14px;
  font-size:18px;font-weight:900;line-height:1.55;text-align:center;
@@ -420,34 +425,53 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
  border-width:2px;font-size:14px;line-height:1.25}
 .driverPick button.sel{background:#2e9e5b;border-color:#ffd93d}
 .driverPick img{width:46px;height:46px;object-fit:contain;display:block;margin:0 auto 2px}
-.inviteBox{display:flex;gap:10px;align-items:center}
-#qrCanvas{width:118px;height:118px;flex:none;background:#fff;border-radius:10px;
+.inviteBox{display:flex;gap:10px;align-items:center;padding:8px 10px}
+#qrCanvas{width:96px;height:96px;flex:none;background:#fff;border-radius:10px;
  border:3px solid #fff}
 .inviteMain{flex:1;min-width:0}
-.roomCode{font-size:34px;font-weight:900;letter-spacing:.14em;line-height:1.1}
+.roomCode{font-size:29px;font-weight:900;letter-spacing:.14em;line-height:1.1}
 .inviteLink{display:flex;gap:6px;margin-top:6px}
 .inviteLink input{flex:1;min-width:0;font-size:13px;padding:7px;min-height:42px}
 .inviteLink button{min-height:42px;padding:6px 10px;font-size:14px;flex:none}
 #onlineStatus,#lobbyStatus{font-size:14px;font-weight:800;line-height:1.45}
+#lobbyStatus{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 待機ロビー：参加者が最大10人でも設定・スタートが常に見える一画面構成。
+   参加者リストとマシン一覧だけが内部スクロールし、コース／CPU設定と
+   スタートボタンは下部に固定される（人数で押し出されない） */
+#lobbyScreen>#playerList{flex:1 1 0;min-height:46px;overflow-y:auto;
+ -webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:2px}
+#lobbyScreen>.lobbySettings,#lobbyScreen>.carPickHead,
+#lobbyScreen>#lobbyStart{flex:none}
 .playerList{display:flex;flex-direction:column;gap:5px}
-.playerRow{display:flex;align-items:center;gap:8px;padding:5px 8px;
- background:rgba(255,255,255,.09);border-radius:12px;min-height:52px}
-.playerRow img.driverImg{width:40px;height:40px;object-fit:contain;flex:none}
+.playerRow{display:flex;align-items:center;gap:8px;padding:4px 8px;
+ background:rgba(255,255,255,.09);border-radius:12px;min-height:46px;flex:none}
+.playerRow img.driverImg{width:34px;height:34px;object-fit:contain;flex:none}
 .playerRow .pMain{flex:1;min-width:0}
 .playerRow .pName{font-weight:900;font-size:15.5px;white-space:nowrap;
  overflow:hidden;text-overflow:ellipsis}
 .playerRow .pCar{font-size:12.5px;font-weight:700;opacity:.94;white-space:nowrap;
  overflow:hidden;text-overflow:ellipsis}
-.playerRow .carThumb{width:72px;height:42px;flex:none;aspect-ratio:auto!important}
+.playerRow .carThumb{width:64px;height:38px;flex:none;aspect-ratio:auto!important}
 .playerRow.off{opacity:.55}
 .lobbySettings{display:flex;gap:6px}
-.lobbySettings .coursePick{flex:1.5;min-height:52px;padding:6px 10px}
+.lobbySettings .coursePick{flex:1.5;min-height:50px;padding:5px 10px}
 .lobbySettings .coursePick .cpName{font-size:16px}
-.lobbySettings .cpuPick{flex:1;width:auto;min-height:52px}
-#lobbyCarList{flex:1 1 auto;min-height:96px;overflow-y:auto;
+.lobbySettings .cpuPick{flex:1;width:auto;min-height:50px}
+#lobbyScreen>#lobbyCarList{flex:1.15 1 0;min-height:64px;overflow-y:auto;
  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
  align-content:start;padding:2px}
-#lobbyStart{min-height:54px;font-size:19px;flex:none}
+#lobbyStart{min-height:52px;font-size:19px;flex:none;
+ box-shadow:0 -6px 18px rgba(0,0,0,.35)}
+/* 縦が短い画面（Safariのバー込み実効高さ）でも設定・スタートを守る */
+@media (max-height:700px){
+ #lobbyScreen{gap:5px}
+ #qrCanvas{width:76px;height:76px}
+ .roomCode{font-size:24px}
+ .inviteHint{display:none}
+ .inviteLink input{min-height:36px}
+ .inviteLink button{min-height:36px}
+ #lobbyStart{min-height:48px}
+}
 .codeJoin{display:flex;gap:8px}
 .codeJoin input{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.18em;
  font-size:20px;text-align:center}
@@ -579,7 +603,7 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
      <input id="inviteLink" readonly aria-label="招待リンク">
      <button id="copyInvite">コピー</button>
     </div>
-    <div class="sub" style="font-size:13px;margin-top:5px">QRを読むかリンク・コードで参加できます</div>
+    <div class="sub inviteHint" style="font-size:13px;margin-top:5px">QRを読むかリンク・コードで参加できます</div>
    </div>
   </div>
   <div id="lobbyStatus" role="status"></div>
