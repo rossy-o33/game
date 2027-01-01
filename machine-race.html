@@ -655,13 +655,13 @@ var COLS=6,ROWS=4,SEAT={c:2,r:1},CELL=36,COST_CAP=100,WEIGHT_CAP=150;
 var PARTS={
  tire:  {name:'大タイヤ',cost:14,mass:18,w:58,h:58,desc:'泥・急坂に強い。重くて平地は遅い'},
  tireS: {name:'小タイヤ',cost:10,mass:10,w:44,h:44,desc:'平地で速い。泥に沈む'},
- engine:{name:'エンジン',cost:18,mass:26,w:56,h:48,desc:'加速と上り坂。重く、熱と燃料が代償。2台目から効果が落ちる'},
+ engine:{name:'エンジン',cost:18,mass:26,w:56,h:48,desc:'加速と上り坂。重く、熱と燃料が代償。2台目は効果が大きく落ちる。高い位置だと水・泥で水没しない'},
  booster:{name:'ブースター',cost:20,mass:14,w:72,h:46,desc:'直線とジャンプで爆速。燃費は最悪'},
  wing:  {name:'羽根',cost:14,mass:6,w:84,h:26,desc:'ジャンプで滑空。向かい風に弱い'},
  prop:  {name:'プロペラ',cost:20,mass:12,w:112,h:28,desc:'谷・水・空で浮く。横風に流される'},
- sail:  {name:'帆',cost:14,mass:8,w:62,h:74,desc:'追い風で最速・水に強い。向かい風で死ぬ'},
+ sail:  {name:'帆',cost:14,mass:8,w:62,h:74,desc:'追い風で最速・水に強い。高いほど風を受けるが向かい風でも強く押される'},
  spring:{name:'バネ脚',cost:12,mass:10,w:42,h:62,desc:'でこぼこと着地に強い。平地で跳ねる'},
- balloon:{name:'風船',cost:12,mass:-6,w:46,h:64,desc:'軽くなって飛ぶ。水に浮く。風に流される'},
+ balloon:{name:'風船',cost:12,mass:-6,w:46,h:64,desc:'軽くなって飛ぶ。水に浮く。高いほど浮力と風を受ける'},
  drill: {name:'ドリル',cost:16,mass:20,w:76,h:46,desc:'泥を掘って進む。平地では重いだけ'},
  crate: {name:'木箱（重り）',cost:8,mass:24,w:52,h:48,desc:'下りで速く安定。上りと水が苦手'},
  chute: {name:'パラシュート',cost:10,mass:4,w:72,h:58,desc:'落下が安全。開くと失速する'},
@@ -671,7 +671,7 @@ var PARTS={
  magnet:{name:'磁石タイヤ',cost:16,mass:16,w:56,h:56,desc:'急坂・氷・金属床に張り付く。重い'},
  gear:  {name:'ギア',cost:12,mass:8,w:54,h:48,desc:'加速を最高速に変換。直線向き'},
  tank:  {name:'燃料タンク',cost:10,mass:14,w:50,h:58,desc:'燃料容量+55。重い'},
- fan:   {name:'冷却ファン',cost:12,mass:8,w:54,h:54,desc:'エンジンの熱を冷やす'},
+ fan:   {name:'冷却ファン',cost:12,mass:8,w:54,h:54,desc:'エンジンの熱を冷やす。2台エンジンの熱は完全には消せない'},
  glider:{name:'グライダー翼',cost:16,mass:8,w:100,h:32,desc:'長距離を滑空。向かい風に弱い'}
 };
 /* パレットのカテゴリ分け（20種でも選びやすく） */
@@ -770,7 +770,7 @@ function analyzeDesign(d){
   warnings.push('スクリューは水の中でしか推進しません（水コース向き）');
  if(com.c>3.4)warnings.push('重心が前に寄っています。前転しやすい組み方です');
  if(com.c<1.4)warnings.push('重心が後ろに寄っています。加速で前が浮きやすい組み方です');
- if(com.r<1.1)warnings.push('重心が高いです。坂や着地で転がりやすい組み方です');
+ if(com.r<1.1)warnings.push('重心が高いです。風・水では有利ですが、坂や着地で転がりやすい組み方です');
  /* 重心と支持範囲：地面に接する足まわり（最下段）の列の範囲が支持範囲。
     タイヤの接地面の分だけ両端に0.6セル余裕を見る。重心が範囲外なら
     重力トルクでその方向へ倒れる（物理でも同じ判定を使う） */
@@ -810,6 +810,10 @@ function analyzeDesign(d){
   var pen=span>=2.5?0:span>=2?0.05:span>=1.5?0.18:span>=1?0.32:0.45;
   if(span<2)wheelLoad.reasons.push(
    'タイヤ間隔が狭く荷重が集中しています。タイヤを離すと速くなります');
+  var wheelTypes={};wheels.forEach(function(w){
+   if(['tire','tireS','track','spring'].indexOf(w.id)>=0)wheelTypes[w.id]=1;});
+  if(Object.keys(wheelTypes).length>=2){pen+=0.07;
+   wheelLoad.reasons.push('足まわりの種類が混ざっていて、転がり抵抗が増えています。統一すると速くなります');}
   if(wheels.length===1){pen+=0.15;
    wheelLoad.reasons.push('タイヤが1つだけで荷重が集中しています');}
   if(com.c<wMin-0.3||com.c>wMax+0.3){pen+=0.18;
@@ -829,7 +833,35 @@ function analyzeDesign(d){
    warnings.push(wheelLoad.reasons[0]+'（加速・最高速が約'+
     Math.round(wheelLoad.penalty*100)+'%落ちます）');
  }
+ /* 高さの効果：帆・風船・翼・プロペラは高いほど風/浮力を受ける。
+    エンジンは高いほど水・泥で水没しない（engineDry）。
+    逆にスクリューは低いほど水を掴む。低重心が常に正義ではなく、
+    テーマごとに最適な高さが変わる（物理・適性率・ベンチマーク共通） */
+ var height=(function(){
+  function avgF(ids,table,def){
+   var sum=0,n=0;
+   d.parts.forEach(function(pt){
+    if(ids.indexOf(pt.id)>=0){sum+=table[pt.r];n++;}});
+   return n?sum/n:def;
+  }
+  return{
+   sailF:avgF(['sail'],[1.38,1.14,0.84,0.58],1),
+   balloonF:avgF(['balloon'],[1.34,1.12,0.86,0.62],1),
+   wingF:avgF(['wing','glider'],[1.20,1.06,0.90,0.74],1),
+   propF:avgF(['prop'],[1.22,1.06,0.90,0.74],1),
+   engineDry:avgF(['engine','booster'],[1,0.94,0.74,0.46],1),
+   screwWet:avgF(['screw'],[0.5,0.78,1,1.12],1),
+   comR:com.r
+  };
+ })();
+ if(counts.sail&&height.sailF<0.9)
+  warnings.push('帆が低い位置にあり風を受けにくいです。帆は高いほど追い風が強くなります（向かい風では逆に押されます）');
+ if(counts.balloon&&height.balloonF<0.9)
+  warnings.push('風船が低い位置にあります。風船は高いほど浮力と風を受けます');
+ if(counts.engine&&height.engineDry<0.6)
+  warnings.push('エンジンが最下段にあり、水・泥で水没して出力が落ちます。高い位置のエンジンは水没しません');
  return{cost:cost,mass:Math.round(mass),com:com,counts:counts,stress:stress,
+  height:height,
   maxStress:maxStress,avgStress:Math.round(avgStress),grade:grade,
   wheelLoad:wheelLoad,support:support,inertia:Math.round(inertia),
   inertiaFactor:inertiaFactor,errors:errors,warnings:warnings};
@@ -837,19 +869,21 @@ function analyzeDesign(d){
 /* 物理とベンチマークで共有する基本性能 */
 /* 最高速はタイヤ種別が土台で、コストを使い切りエンジンを積むほど伸びる。
    デフォルト車や安い組み方（コスト未使用）は最高速で明確に負ける */
-function gearTopBonus(gear){var b=0;for(var i=0;i<(gear||0);i++)b+=55*Math.pow(0.6,i);return b;}
+function gearTopBonus(gear){var b=0;for(var i=0;i<(gear||0);i++)b+=50*Math.pow(0.6,i);return b;}
 function baseTopSpeed(counts,cost){
  var gearTop={tireS:550,tire:478,track:452,ski:538,magnet:492,spring:465};
  var sum=0,n=0;
  Object.keys(gearTop).forEach(function(k){
   if(counts[k]){sum+=gearTop[k]*counts[k];n+=counts[k];}});
  var top=n?sum/n:300;
- var invest=0.78+(cost||60)*0.0022+Math.sqrt(counts.engine||0)*0.03;
+ var invest=0.78+(cost||60)*0.0022+Math.sqrt(counts.engine||0)*0.014;
  invest=Math.max(0.80,Math.min(1.06,invest));
  return top*invest+gearTopBonus(counts.gear);
 }
-/* エンジンは2台目以降、効果が逓減する（300→+126→+53→+22…） */
-function enginePower(eng){var p=0;for(var i=0;i<(eng||0);i++)p+=300*Math.pow(0.42,i);return p;}
+/* エンジンは2台目以降、効果が大きく逓減する（300→+75→+19→+5…）。
+   ツインエンジン＋冷却の汎用構成が全テーマで上位に入らないよう、
+   2台目の伸びは小さく、熱・燃料・重量の代償は残す */
+function enginePower(eng){var p=0;for(var i=0;i<(eng||0);i++)p+=300*Math.pow(0.25,i);return p;}
 function drivePower(counts,type){
  return 110+enginePower(counts.engine)+
   ((counts.drill&&type&&type.indexOf('mud')===0)?170:0)+
@@ -862,9 +896,10 @@ function heatRate(counts,vx,boosting,type){
  var eng=counts.engine||0;
  /* プロペラも回し続けると熱を持つ（常時飛行の代償） */
  if(!eng)return -14+(counts.prop||0)*2.2;
- var heat=Math.pow(eng,1.28)*3.0+(boosting?2.2:0)+(counts.prop||0)*1.1;
+ var heat=Math.pow(eng,1.35)*3.4+(boosting?2.2:0)+(counts.prop||0)*1.1;
  if(type==='ash')heat*=1.7;
- var cool=2.6+(counts.fan||0)*4.5+Math.min(1.6,Math.abs(vx||0)/320)+
+ /* 冷却ファン1台では2台エンジンの熱を消し切れない（2台でも低速・火山では溜まる） */
+ var cool=2.2+(counts.fan||0)*2.3+Math.min(1.6,Math.abs(vx||0)/320)+
   (type==='water'?5:0)+(type==='snow'||type==='ice'?2.2:0);
  return heat-cool;
 }
@@ -874,23 +909,30 @@ function heatFactor(heat){
 }
 function fuelCapacity(counts){return 100+(counts.tank||0)*55;}
 function fuelUseRate(counts,boosting){
- var r=Math.pow(counts.engine||0,1.12)*2.8;
+ var r=Math.pow(counts.engine||0,1.22)*2.4;
  if(boosting)r+=13;
  return r;
 }
 /* でこぼこ対策：バネ脚・大タイヤ・キャタピラが得意な差は残しつつ、難易度は下げる。
    接地中はブレーキ・転倒中でない限り、超低速でも前に進む最低速度を保証する */
-function bumpyGood(counts){return !!(counts.spring||counts.tire||counts.track);}
+function bumpyGood(counts){return !!(counts.spring||counts.tire||counts.track||counts.magnet||counts.ski);}
 function minForwardSpeed(counts,type){
  if(type==='bumpy')return bumpyGood(counts)?82:58;
  if(type==='snow')return (counts.ski||counts.track)?80:56;
  if(type==='sand')return counts.track?78:56;
  if(type==='ash')return counts.track?74:54;
+ if(type==='mud'||type==='mudhill'||type==='muddown')
+  return (counts.tire||counts.drill||counts.track)?80:66;
+ if(type==='water')
+  return (counts.sail||counts.prop||counts.screw)?80:66;
+ if(type==='landing')return 95; /* 谷底から着地斜面を登る最低速度 */
+ if(type==='gap')return 85;
+ if(type==='hill'||type==='mudhill')return 72;
  return 62;
 }
-function bumpyDrag(counts){return bumpyGood(counts)?0.05:0.42;}
-function bumpyAccelFactor(counts){return bumpyGood(counts)?1:0.75;}
-function bumpyTopSpeedDelta(counts){return bumpyGood(counts)?90:-90;}
+function bumpyDrag(counts){return bumpyGood(counts)?0.05:0.48;}
+function bumpyAccelFactor(counts){return bumpyGood(counts)?1:0.72;}
+function bumpyTopSpeedDelta(counts){return bumpyGood(counts)?95:-105;}
 function boosterAvailable(counts){return !!(counts&&counts.booster>0);}
 function clampScore(v){return Math.max(0,Math.min(100,Math.round(v)));}
 function starsOf(score){return score>=80?5:score>=62?4:score>=45?3:score>=28?2:1;}
@@ -900,7 +942,7 @@ function benchmarkDesign(d,a){
  var counts=a.counts,mass=Math.max(35,a.mass),wl=a.wheelLoad;
  var topKmh=(baseTopSpeed(counts,a.cost)*wl.factor+(counts.booster||0)*40+
   (counts.sail||0)*8)*0.36;
- var accelEst=drivePower(counts,'flat')*0.78*Math.pow(100/mass,0.32)*wl.factor*
+ var accelEst=drivePower(counts,'flat')*0.78*Math.pow(100/mass,0.40)*wl.factor*
    (1/(1+(counts.gear||0)*0.18))+
   (counts.prop||0)*70+(counts.sail||0)*55+(counts.booster||0)*90;
  var items=[
@@ -912,17 +954,21 @@ function benchmarkDesign(d,a){
    +(counts.magnet||0)*17+(counts.track||0)*14-(counts.ski||0)*10
    -(mass-90)*0.32-wl.penalty*45-(counts.sail||0)*7)},
   {label:'ジャンプ',value:'',score:clampScore(
-   26+(counts.booster||0)*24+(counts.wing||0)*15+(counts.glider||0)*21
-   +(counts.prop||0)*16+(counts.balloon||0)*10+(counts.chute||0)*6
+   26+(counts.booster||0)*24+(counts.wing||0)*15*a.height.wingF
+   +(counts.glider||0)*21*a.height.wingF
+   +(counts.prop||0)*16*a.height.propF+(counts.balloon||0)*10*a.height.balloonF
+   +(counts.chute||0)*6
    +(counts.spring||0)*6-(mass-90)*0.22)},
   {label:'悪路・水',value:'',score:clampScore(
    30+(counts.tire||0)*15+(counts.spring||0)*12+(counts.drill||0)*13
    +(counts.track||0)*17+(counts.ski||0)*10+(counts.magnet||0)*10
-   +(counts.screw||0)*15+(counts.sail||0)*12+(counts.balloon||0)*11
-   +(counts.prop||0)*11
+   +(counts.screw||0)*15*a.height.screwWet
+   +(counts.sail||0)*12*a.height.sailF+(counts.balloon||0)*11*a.height.balloonF
+   +(counts.prop||0)*11*a.height.propF+(a.height.engineDry-0.74)*10
    -(counts.tireS&&!counts.tire&&!counts.track?12:0)-(counts.crate||0)*9)},
   {label:'安定性',value:'',score:clampScore(
-   78-wl.penalty*85-Math.abs(a.com.c-2.5)*11-(1.6-a.com.r)*13
+   78-wl.penalty*85-Math.abs(a.com.c-2.5)*11
+   -Math.max(0,1.35-a.com.r)*11+Math.max(0,a.com.r-2.1)*4
    -(counts.balloon||0)*13-(counts.sail||0)*5+(mass>105?8:0)
    /* 重心が支持範囲の外なら倒れるので安定性は大きく落ちる */
    +(a.support?(function(){var m=Math.min(a.com.c-a.support.min,
@@ -939,7 +985,7 @@ function benchmarkDesign(d,a){
  var weights=[20,16,14,14,16,10,7,3],sum=0,wsum=0;
  items.forEach(function(it,i){sum+=it.score*weights[i];wsum+=weights[i];});
  var overallScore=sum/wsum;
- var overall=overallScore>=64?'S':overallScore>=57.5?'A':
+ var overall=overallScore>=64?'S':overallScore>=58.5?'A':
   overallScore>=48?'B':'C';
  return{items:items,overall:overall,overallScore:Math.round(overallScore),
   topKmh:Math.round(topKmh)};
@@ -954,15 +1000,15 @@ var THEME_PART_SCORE={
   track:-7,ski:-8,drill:-5,screw:-8,crate:-3},
  mud:{tire:13,drill:13,track:12,sail:7,prop:7,balloon:6,engine:5,booster:4,
   tireS:-10,ski:-12,gear:-4,crate:-5},
- snow:{ski:16,track:14,magnet:6,fan:4,glider:5,booster:5,engine:4,
+ snow:{ski:16,track:11,magnet:6,fan:4,glider:5,booster:5,engine:4,
   tireS:-9,sail:-5,screw:-8},
  sea:{sail:15,screw:15,prop:10,balloon:7,tank:4,engine:4,tireS:3,
   track:-6,ski:-7,drill:-6,crate:-6},
  factory:{magnet:16,gear:9,engine:6,fan:5,tireS:6,booster:5,glider:4,
   ski:-10,sail:-6,screw:-8,balloon:-4},
- desert:{track:13,tire:10,fan:6,sail:6,glider:5,booster:5,engine:4,
+ desert:{track:15,tire:10,fan:6,gear:5,sail:6,glider:5,booster:5,engine:4,
   ski:-12,tireS:-8,screw:-8},
- volcano:{track:12,fan:8,drill:8,engine:4,booster:4,magnet:5,
+ volcano:{track:14,fan:8,gear:5,drill:8,engine:4,booster:4,magnet:5,
   ski:-11,sail:-6,balloon:-6,screw:-8},
  ice:{ski:16,magnet:12,glider:6,booster:5,engine:4,fan:3,
   tireS:-7,track:-2,sail:-5,screw:-8},
@@ -970,6 +1016,18 @@ var THEME_PART_SCORE={
   sail:-7,ski:-7,screw:-5},
  sky:{prop:15,glider:14,balloon:11,wing:10,sail:8,booster:6,tank:4,engine:3,fan:3,tireS:2,
   track:-9,crate:-8,drill:-8,magnet:-6,ski:-5}
+};
+var HEIGHT_THEME_WEIGHT={
+ grass:{sail:0.7,balloon:0.3,wing:0.4},
+ mud:{sail:0.4,dry:1},
+ snow:{low:0.5},
+ sea:{sail:1,balloon:0.4,dry:0.8},
+ factory:{low:1},
+ desert:{sail:0.5,dry:0.4},
+ volcano:{low:0.4},
+ ice:{low:0.8,wing:0.3},
+ cave:{low:1,dry:0.4},
+ sky:{sail:0.6,balloon:1,wing:0.8}
 };
 function themeAffinity(d,themeId,a){
  var table=THEME_PART_SCORE[themeId];
@@ -982,6 +1040,13 @@ function themeAffinity(d,themeId,a){
  });
  score+=(benchmarkDesign(d,a).overallScore-50)*0.22;
  score-=a.wheelLoad.penalty*22;
+ /* 高さ適性：海・空・泥は高配置（帆/風船の風・エンジンの水没回避）が有利、
+    工場・洞窟・氷は低重心が有利。テーマで最適な重心高さが変わる */
+ var hw=HEIGHT_THEME_WEIGHT[themeId]||{};
+ var h=a.height;
+ score+=(h.sailF-1)*(hw.sail||0)*22+(h.balloonF-1)*(hw.balloon||0)*22
+  +(h.wingF-1)*(hw.wing||0)*18+(h.engineDry-0.74)*(hw.dry||0)*26
+  +(a.com.r-1.75)*(hw.low||0)*9;
  return Math.max(0,Math.min(98,Math.round(score)));
 }
 /* テーマタグ：適性が高い順に最大3つ（絞り込み用） */
@@ -1056,12 +1121,16 @@ function landingShock(counts,mass,vx,vy,angle,slopeA,type){
   absorbParts.push('大タイヤ');}
  if(counts.balloon){absorb*=0.85;absorbParts.push('風船');}
  if(counts.track){absorb*=0.9;absorbParts.push('キャタピラ');}
- var excess=Math.max(0,vn-260);
- var massF=Math.pow(Math.max(0.55,Math.min(1.6,(mass||100)/100)),0.7);
- var angleF=1+align*1.7;
- var amount=Math.pow(excess/100,1.35)*massF*angleF*absorb;
+ /* 重さと速度を強く効かせる：通常構成でも大ジャンプの雑な着地
+    （高落下速度・角度ずれ・重い機体）を繰り返すと壊れる水準。
+    ふんわり着地（vn215以下）は無傷、吸収パーツの有利は維持 */
+ var excess=Math.max(0,vn-215);
+ var massF=Math.pow(Math.max(0.5,Math.min(1.7,(mass||100)/100)),0.95);
+ var angleF=1+align*2.3;
+ var speedF=1+Math.max(0,Math.abs(vx||0)-430)/1100;
+ var amount=Math.pow(excess/100,1.45)*1.9*massF*angleF*speedF*absorb;
  return{amount:amount,vn:vn,align:align,absorb:absorb,
-  absorbParts:absorbParts,massF:massF};
+  absorbParts:absorbParts,massF:massF,speedF:speedF};
 }
 /* コース：区間の列。len=長さpx、dy=区間終わりの高さ変化（+で下る）、type=地形。
    100コース＝テーマ10種×10周をインターリーブ（1→草原,2→泥,…,11→草原2,…）。
@@ -1180,7 +1249,7 @@ function generateCourse(idx){
   if(rnd()<0.72)t=theme.pool[Math.floor(rnd()*theme.pool.length)];
   else t=['flat','hill','downhill','tailwind','headwind','bumpy'][Math.floor(rnd()*6)];
   /* 難易度が上がるほど意地悪な区間（向かい風・急坂・でこぼこ）が混ざる */
-  if(rnd()<diff*0.30)t=adverse[Math.floor(rnd()*adverse.length)];
+  if(rnd()<diff*0.22)t=adverse[Math.floor(rnd()*adverse.length)];
   if(types.length&&types[types.length-1]===t&&rnd()<0.7)
    t=theme.pool[Math.floor(rnd()*theme.pool.length)];
   types.push(t);
@@ -1192,7 +1261,7 @@ function generateCourse(idx){
   volcano:['ash'],ice:['ice'],cave:['bumpy','mud'],sky:['cloud']};
  var sig=THEME_SIG[theme.id]||[];
  var sigCount=types.filter(function(t){return sig.indexOf(t)>=0;}).length;
- var sigNeed=round>=5?3:2,sigGuard=0;
+ var sigNeed=round>=7?5:round>=5?4:3,sigGuard=0;
  while(sigCount<sigNeed&&sigGuard++<60){
   var spos=1+Math.floor(rnd()*Math.max(1,types.length-1));
   if(sig.indexOf(types[spos])>=0)continue;
@@ -1242,28 +1311,44 @@ var COURSES=[];
 for(var ci0=0;ci0<100;ci0++)COURSES.push(generateCourse(ci0));
 /* CPU車：序盤はデフォルト車、中盤からテーマ適性のある強い車に替わる */
 var CPU_STRONG=[
- design('CPU・草原仕様','cat',[['sail',3,0],['glider',4,0],['booster',1,1],['engine',3,2],['fan',4,2],['tireS',2,3],['tireS',4,3]]),
+ design('CPU・草原仕様','cat',[['sail',3,0],['glider',4,0],['booster',1,1],['engine',3,2],['gear',4,2],['tireS',2,3],['tireS',4,3]]),
  design('CPU・泥仕様','penguin',[['sail',3,0],['booster',1,1],['engine',2,2],['drill',3,2],['tire',1,3],['tire',4,3]]),
- design('CPU・雪仕様','penguin',[['glider',3,0],['booster',1,1],['engine',3,2],['fan',4,2],['ski',2,3],['ski',4,3]]),
+ design('CPU・雪仕様','penguin',[['glider',3,0],['booster',1,1],['gear',3,1],['engine',3,2],['fan',4,2],['ski',2,3],['ski',4,3]]),
  design('CPU・海仕様','frog',[['sail',3,0],['booster',1,1],['engine',2,2],['tank',3,2],['screw',4,2],['tireS',2,3],['tireS',4,3]]),
  design('CPU・工場仕様','cat',[['glider',3,0],['booster',1,1],['engine',3,2],['fan',4,2],['magnet',2,3],['magnet',4,3]]),
- design('CPU・砂漠仕様','bear',[['glider',3,0],['booster',1,1],['engine',3,2],['fan',4,2],['track',2,3],['track',4,3]]),
- design('CPU・火山仕様','bear',[['fan',3,0],['fan',4,1],['booster',1,1],['engine',3,2],['track',2,3],['track',4,3]]),
+ design('CPU・砂漠仕様','bear',[['glider',3,0],['booster',1,1],['engine',3,2],['gear',4,2],['track',2,3],['track',4,3]]),
+ design('CPU・火山仕様','bear',[['fan',3,0],['gear',4,1],['booster',1,1],['engine',3,2],['track',2,3],['track',4,3]]),
  design('CPU・氷仕様','penguin',[['glider',3,0],['booster',1,1],['engine',3,2],['fan',4,2],['ski',2,3],['magnet',4,3]]),
- design('CPU・洞窟仕様','frog',[['glider',3,0],['booster',1,1],['engine',3,2],['fan',4,2],['spring',2,3],['spring',4,3]]),
+ design('CPU・洞窟仕様','frog',[['glider',3,0],['booster',1,1],['tank',4,1],['engine',3,2],['gear',4,2],['spring',2,3],['spring',4,3]]),
  design('CPU・空仕様','cat',[['balloon',3,0],['glider',4,0],['booster',1,1],['engine',3,2],['fan',4,2],['tireS',2,3],['tireS',4,3]])
+];
+/* CPUはコースのテーマに合わせた車を使う。序盤からテーマ適性CPUが
+   複数いて、汎用構成では上位に入れない。後半ほど適性CPUの割合と
+   強さが上がる。テーマ適性車で工夫すれば上位を狙える水準に抑える */
+/* CPU適性車のB型：同じテーマで少し違う構成（全員同じ見た目にしない） */
+var CPU_STRONG_B=[
+ design('CPU・草原仕様B','frog',[['glider',3,0],['sail',4,0],['booster',1,1],['engine',3,2],['fan',4,2],['tireS',2,3],['tireS',4,3]]),
+ design('CPU・泥仕様B','bear',[['sail',3,0],['booster',1,1],['engine',2,2],['track',3,2],['tire',1,3],['tire',4,3]]),
+ design('CPU・雪仕様B','cat',[['glider',3,0],['booster',1,1],['crate',3,1],['engine',3,2],['fan',4,2],['ski',2,3],['ski',4,3]]),
+ design('CPU・海仕様B','penguin',[['sail',3,0],['booster',1,1],['engine',2,2],['crate',3,2],['screw',4,2],['tireS',2,3],['tireS',4,3]]),
+ design('CPU・工場仕様B','frog',[['glider',3,0],['booster',1,1],['engine',3,2],['gear',4,2],['magnet',2,3],['magnet',4,3]]),
+ design('CPU・砂漠仕様B','cat',[['wing',3,0],['booster',1,1],['engine',3,2],['fan',4,2],['track',2,3],['track',4,3]]),
+ design('CPU・火山仕様B','frog',[['fan',3,0],['fan',4,1],['booster',1,1],['engine',3,2],['track',2,3],['track',4,3]]),
+ design('CPU・氷仕様B','bear',[['glider',3,0],['booster',1,1],['engine',3,2],['gear',4,2],['magnet',2,3],['ski',4,3]]),
+ design('CPU・洞窟仕様B','cat',[['glider',3,0],['booster',1,1],['tank',4,1],['engine',3,2],['gear',4,2],['spring',2,3],['spring',4,3]]),
+ design('CPU・空仕様B','penguin',[['balloon',3,0],['glider',4,0],['booster',1,1],['engine',3,2],['gear',4,2],['tireS',2,3],['tireS',4,3]])
 ];
 function cpuDesignFor(courseIdx,i){
  var round=Math.floor(courseIdx/10);
- if(round<2)return cloneDesign(DEFAULTS[i%DEFAULTS.length]);
- if(round<5)return cloneDesign(i%2?CPU_STRONG[courseIdx%10]
-  :DEFAULTS[(i+courseIdx)%DEFAULTS.length]);
- return cloneDesign(CPU_STRONG[(courseIdx+i)%10]);
+ var strongSlots=round<2?3:4;
+ if(i<strongSlots)
+  return cloneDesign((i%2?CPU_STRONG_B:CPU_STRONG)[courseIdx%10]);
+ return cloneDesign(DEFAULTS[(i+courseIdx)%DEFAULTS.length]);
 }
 function cpuStrengthFor(courseIdx,cpuLevel){
  var diff=courseIdx/99;
- return{skill:[0.86,1.0,1.08][cpuLevel]+diff*0.10,
-  top:[0.93,1.03,1.07][cpuLevel]+diff*0.07};
+ return{skill:[0.86,0.97,1.05][cpuLevel]+diff*[0.03,0.03,0.05][cpuLevel],
+  top:[0.93,0.99,1.04][cpuLevel]+diff*[0.02,0.025,0.04][cpuLevel]};
 }
 function segAt(course,x){
  for(var i=0;i<course.segs.length;i++){var s=course.segs[i];
@@ -1302,11 +1387,12 @@ function propLift(counts,type){
  var boost=(type==='water'||type==='gap'||type==='cloud')?1.7:1;
  return 210*counts.prop*boost;
 }
-function flightLift(counts,vx,alt,type,propFactor){
+function flightLift(counts,vx,alt,type,propFactor,height){
+ var wingF=height?height.wingF:1,propHF=height?height.propF:1;
  var lift=0;
- if(counts.wing)lift+=Math.min(390,Math.max(0,vx-230)*1.15)*counts.wing;
- if(counts.glider)lift+=Math.min(510,Math.max(0,vx-190)*1.35)*counts.glider;
- lift+=propLift(counts,type)*(propFactor===undefined?1:propFactor);
+ if(counts.wing)lift+=Math.min(390,Math.max(0,vx-230)*1.15)*counts.wing*wingF;
+ if(counts.glider)lift+=Math.min(510,Math.max(0,vx-190)*1.35)*counts.glider*wingF;
+ lift+=propLift(counts,type)*(propFactor===undefined?1:propFactor)*propHF;
  if(type==='cloud'&&(counts.prop||counts.glider||counts.balloon))lift+=300;
  var cap=type==='cloud'?1500:850;
  var altF=alt<=cap*0.45?1:Math.max(0.18,1-(alt-cap*0.45)/(cap*0.9));
@@ -1318,8 +1404,9 @@ function airDragExtra(counts){
   (counts.balloon||0)+(counts.sail||0));
 }
 /* プロペラの前進推力。空中でも押すが、空気抵抗に勝って速度を保てるほどではない */
-function propThrust(counts,grounded){
- return counts.prop?(grounded?18:48)*counts.prop:0;
+function propThrust(counts,grounded,height){
+ var f=height?height.propF:1;
+ return counts.prop?(grounded?18:48)*counts.prop*f:0;
 }
 /* ランキング（ベスト3）：timeはコース別・小さいほど上位、
    speed/jumpはコース共通・大きいほど上位。entry={v,car,date} */
@@ -1390,7 +1477,7 @@ if(typeof module!=='undefined'&&module.exports){
   heatRate:heatRate,heatFactor:heatFactor,fuelCapacity:fuelCapacity,
   fuelUseRate:fuelUseRate,PART_CATS:PART_CATS,THEMES:THEMES,
   generateCourse:generateCourse,cpuDesignFor:cpuDesignFor,
-  cpuStrengthFor:cpuStrengthFor,CPU_STRONG:CPU_STRONG,
+  cpuStrengthFor:cpuStrengthFor,CPU_STRONG:CPU_STRONG,CPU_STRONG_B:CPU_STRONG_B,
   bumpyGood:bumpyGood,minForwardSpeed:minForwardSpeed,
   bumpyDrag:bumpyDrag,bumpyAccelFactor:bumpyAccelFactor,
   bumpyTopSpeedDelta:bumpyTopSpeedDelta,
@@ -3754,15 +3841,20 @@ function rankingsHTML(records,highlights,onlyCourse){
  html+=rankBlockHTML('🪽 最高飛距離','jump',records.jump,highlights);
  return html;
 }
-/* コース解放：クリア（完走）で次が解放。既存記録があればそこまでは解放済み扱い */
+/* コース解放（1人モード専用）：クリア（完走）で次が解放。
+   オンラインのクリア・記録では解放が進まない。
+   旧データ移行：mr1a_progress が無い場合だけ既存記録から推定して
+   その場で保存し、以後は記録（オンライン含む）で解放が動かない */
 function loadProgress(){
  var raw=lsGet('mr1a_progress',null);
- var unlocked=raw&&isFinite(raw.unlocked)?Math.round(raw.unlocked):1;
+ if(raw&&isFinite(raw.unlocked))
+  return Math.max(1,Math.min(100,Math.round(raw.unlocked)));
  var rec=loadRecords(),maxRec=-1;
  Object.keys(rec.time).forEach(function(k){
   if(rec.time[k]&&rec.time[k].length)maxRec=Math.max(maxRec,+k);});
- unlocked=Math.max(unlocked,maxRec+2);
- return Math.max(1,Math.min(100,unlocked));
+ var unlocked=Math.max(1,Math.min(100,maxRec+2));
+ saveProgress(unlocked); /* 移行結果を固定する */
+ return unlocked;
 }
 function saveProgress(unlocked){
  lsSet('mr1a_progress',{unlocked:Math.max(1,Math.min(100,unlocked))});
@@ -4199,10 +4291,10 @@ function renderGarage(){
   '・'+(a.com.r<1.2?'高い':a.com.r>2.2?'低い':'中くらい')+
   '　'+supTxt+'　最大応力 '+a.maxStress+'</div>';
  if(reasons.length)html+='<div style="margin-top:6px"><b>応力の理由</b><br>'+reasons.slice(0,5).join('<br>')+'</div>';
- html+='<div style="margin-top:6px" class="sub">重い物は中央・低く、接続は2か所以上、足まわりは離して置くと壊れにくく速い。'+
+ html+='<div style="margin-top:6px" class="sub">重い物は中央寄り、接続は2か所以上、足まわりは離して置くと壊れにくく速い。'+
   'エンジンは重く、熱と燃料が代償で2台目から効果が落ちる。帆は追い風、プロペラは谷・水・空、'+
   'ブースターは直線、キャタピラは泥・雪・砂、スキーは雪・氷、スクリューは水、磁石タイヤは急坂・金属床、'+
-  'ギアは最高速、グライダーは滑空が得意。コースのテーマに合わせて組み替えよう。'+
+  'ギアは最高速、グライダーは滑空が得意。帆・風船・翼は高いほど風と浮力を受け、エンジンは高いほど水・泥で水没しない。逆に工場・洞窟・氷では低重心が安定する。コースのテーマに合わせて高さも組み替えよう。'+
   'レース中は着地・衝突・転倒・ブースター・無理な体勢で応力が溜まり、限界で警告のあと外れる。'+'応力はレース全体で蓄積し、チェックポイントでは外れたパーツが再装着されるだけで応力は戻らない（無理な組み方はまたすぐ外れる）。</div>';
  $('garageInfo').innerHTML=html;
  $('saveCar').disabled=a.errors.length>0;
@@ -4581,7 +4673,7 @@ function makeRacer(design,name,isPlayer,skill,startX){
   checkpoint:0,finishTime:null,maxJump:0,jumpStartX:null,airAngle:0,flips:0,
   maxShock:0,shockCount:0,
   breaks:[],stuckT:0,flipT:0,boosting:false,braking:false,wheelRot:0,propRot:Math.random()*6.283,
-  fuelTaken:{},zoneType:'',maxSpeedKmh:0,postureT:0,exhaustT:0,splashT:0,
+  fuelTaken:{},zoneType:'',maxSpeedKmh:0,postureT:0,exhaustT:0,splashT:0,boostPhase:Math.random(),
   color:['#ffd93d','#e86aa8','#2e9e5b','#7a4fd0','#58b368','#f06423','#29b6f6','#ef5350','#ab47bc','#26a69a'][Math.floor(Math.random()*10)]};
  refreshRacer(r);
  r.fuel=fuelCapacity(r.an.counts);
@@ -4702,15 +4794,21 @@ function cpuInput(r,dt){
   var pred=diff-r.va*0.38;
   if(pred>0.14)inp.r=1;else if(pred<-0.14)inp.l=1;
  }
- if(seg.type==='ramp'&&r.fuel>12&&r.an.counts.booster)inp.b=1;
- else if((seg.type==='flat'||seg.type==='tailwind'||seg.type==='metal'||
-    seg.type==='cloud'||seg.type==='ice'||seg.type==='downhill')&&r.an.counts.booster&&
-    ((r.skill>=1.0&&r.fuel>30&&Math.random()<dt*1.4)||
-     (r.skill>=0.93&&r.fuel>55&&Math.random()<dt*0.5)))inp.b=1;
- if(seg.type==='headwind'&&r.an.counts.sail)inp.b=r.fuel>20?1:0;
+ if(r.an.counts.booster&&r.fuel>14){
+  if(seg.type==='ramp')inp.b=1;
+  else if(seg.type==='flat'||seg.type==='tailwind'||seg.type==='metal'||
+     seg.type==='cloud'||seg.type==='ice'||seg.type==='downhill'||
+     seg.type==='sand'||seg.type==='snow'||seg.type==='hill'||
+     seg.type==='mudhill'){
+   var duty=r.skill>=1.05?0.65:r.skill>=0.98?0.45:0.28;
+   var phase=(race.time*0.75+(r.boostPhase||0))%1;
+   if(phase<duty&&r.vx<600)inp.b=1;
+  }
+ }
+ if(seg.type==='headwind'&&r.an.counts.sail&&r.an.counts.booster)
+  inp.b=r.fuel>20?1:0;
  var normC=Math.abs(((r.angle+Math.PI*3)%(Math.PI*2))-Math.PI);
- if(r.grounded&&((seg.type==='downhill'&&r.vx>545&&Math.random()<0.75)||
-    normC>1.15))inp.br=1;
+ if(r.grounded&&((seg.type==='downhill'&&r.vx>640)||normC>1.25))inp.br=1;
  return inp;
 }
 function stepRacer(r,dt){
@@ -4729,8 +4827,8 @@ function stepRacer(r,dt){
  var accel=0,airThrust=0,propFactor=1,wl=r.an.wheelLoad;
  var hFactor=heatFactor(r.heat);
  if(!inp.br){
-  var fuelFactor=(r.fuel>0||!counts.engine)?1:0.35; /* 燃料切れは弱く進む */
-  accel+=power*0.78*Math.pow(100/mass,0.32)*(r.isPlayer?1:r.skill)*
+  var fuelFactor=(r.fuel>0||!counts.engine)?1:0.45; /* 燃料切れは弱く進む */
+  accel+=power*0.78*Math.pow(100/mass,0.40)*(r.isPlayer?1:r.skill)*
    (1-wl.penalty*0.9)*fuelFactor*hFactor/(1+(counts.gear||0)*0.18);
   if(counts.engine&&r.fuel>0)
    r.fuel=Math.max(0,r.fuel-dt*fuelUseRate(counts,false));
@@ -4761,8 +4859,8 @@ function stepRacer(r,dt){
      燃料と熱を食い、単独では浮き続けられない（揚力はflightLift側） */
   propFactor=r.fuel>0?1:0.35; /* 燃料切れは弱く回るだけ */
   if(r.fuel>0)r.fuel=Math.max(0,r.fuel-dt*2.6*counts.prop);
-  accel+=propThrust(counts,true)*propFactor;
-  airThrust+=propThrust(counts,false)*propFactor;
+  accel+=propThrust(counts,true,r.an.height)*propFactor;
+  airThrust+=propThrust(counts,false,r.an.height)*propFactor;
   if(r.grounded) /* 接地中は車体を軽くする程度。段差で浮き上がる助けにはなる */
    r.vy-=propLift(counts,type)*0.5*propFactor*dt;
   if(Math.abs(r.vx)>150) /* 回転振動は根元1本支持だと蓄積する */
@@ -4774,83 +4872,103 @@ function stepRacer(r,dt){
   topSpeed=baseTopSpeed(counts,r.an.cost)*wl.factor*(r.topFactor||1)*(0.82+0.18*hFactor);
  if(type==='mud'||type==='mudhill'||type==='muddown'){
   var mudTier=(counts.tire||counts.drill||counts.track)?0:(counts.balloon||counts.spring)?1:2;
-  drag+=[0.15,0.38,0.65][mudTier];
-  if(counts.tireS&&!counts.tire&&!counts.track)accel*=[1,0.78,0.6][mudTier];
-  if(counts.ski&&!counts.track&&!counts.tire){drag+=0.35;accel*=0.72;}
-  if(mass>115)accel*=0.75;
-  if(counts.drill)accel*=1.25;
+  drag+=[0.12,0.38,0.62][mudTier];
+  if(counts.tireS&&!counts.tire&&!counts.track)accel*=[1,0.78,0.62][mudTier];
+  if(counts.ski&&!counts.track&&!counts.tire){drag+=0.4;accel*=0.68;}
+  if(mass>115)accel*=0.72;
+  if(counts.drill)accel*=1.35;
+  else if(counts.tire||counts.track)accel*=1.12;
+  /* 低いエンジンは泥に埋没して出力低下。高いエンジンは埋まらない */
+  accel*=0.82+0.18*r.an.height.engineDry;
+  drag+=(1-r.an.height.engineDry)*0.14;
  }
  if(type==='water'){
   var floatTier=(counts.sail||counts.prop||counts.screw)?0:counts.balloon?1:2;
-  drag+=[0.14,0.32,0.62][floatTier];
-  accel*=[1,0.85,0.65][floatTier];
-  if(counts.screw){accel+=150*counts.screw;topSpeed+=70*counts.screw;}
+  drag+=[0.10,0.36,0.66][floatTier];
+  accel*=[1,0.84,0.62][floatTier];
+  /* スクリューは低いほど水を掴み、エンジンは高いほど水没しない */
+  if(counts.screw){accel+=195*counts.screw*r.an.height.screwWet;
+   topSpeed+=85*counts.screw*r.an.height.screwWet;}
+  accel*=0.78+0.22*r.an.height.engineDry;
+  drag+=(1-r.an.height.engineDry)*0.15;
   if(floatTier===0)r.vy-=260*dt;else if(floatTier===1)r.vy-=130*dt;
  }
  if(type==='bumpy'){
   drag+=bumpyDrag(counts);accel*=bumpyAccelFactor(counts);
   topSpeed+=bumpyTopSpeedDelta(counts);
+  if(counts.spring){accel*=1.16;topSpeed+=50*counts.spring;}
   if(r.grounded&&Math.abs(r.vx)>240)
    damageParts(r,dt*5,'でこぼこの振動が接続部に溜まった',null);
  }
  if(type==='snow'){
-  if(counts.ski){drag+=0.04;accel*=1.18;topSpeed+=85*counts.ski;}
+  if(counts.ski){drag+=0.04;accel*=1.28;topSpeed+=125*counts.ski;}
   else if(counts.track){drag+=0.10;accel*=1.10;topSpeed+=25;}
-  else{drag+=0.48;accel*=0.72;topSpeed-=70;}
+  else{drag+=0.60;accel*=0.65;topSpeed-=90;}
  }
  if(type==='ice'){
   drag*=0.45; /* つるつる滑る（ブレーキも効きにくい） */
-  if(counts.ski){accel*=1.12;topSpeed+=95*counts.ski;}
-  else if(counts.magnet){accel*=1.15;topSpeed+=35;}
-  else if(counts.track){accel*=1.05;}
-  else{accel*=0.62;topSpeed-=30;}
+  if(counts.ski){accel*=1.16;topSpeed+=125*counts.ski;}
+  else if(counts.magnet){accel*=1.22;topSpeed+=70;}
+  else if(counts.track){accel*=0.82;topSpeed-=45;drag+=0.25;}
+  else{accel*=0.58;topSpeed-=45;drag+=0.22;}
  }
  if(type==='sand'){
-  if(counts.track){drag+=0.12;accel*=1.12;}
-  else if(counts.tire){drag+=0.26;accel*=0.9;}
-  else{drag+=0.55;accel*=0.68;topSpeed-=60;}
+  if(counts.track){drag+=0.12;accel*=1.25;topSpeed+=40;}
+  else if(counts.tire){drag+=0.34;accel*=0.85;}
+  else{drag+=0.65;accel*=0.62;topSpeed-=75;}
   if(counts.ski&&!counts.track){drag+=0.2;accel*=0.8;}
  }
  if(type==='metal'){
-  if(counts.magnet){accel*=1.3;topSpeed+=80*counts.magnet;drag*=0.8;}
-  else if(counts.ski){drag+=0.3;accel*=0.78;}
+  if(counts.magnet){accel*=1.50;topSpeed+=120*counts.magnet;drag*=0.8;}
+  else{drag+=0.28;accel*=0.84;
+   if(counts.ski){drag+=0.3;accel*=0.78;}}
  }
  if(type==='ash'){
-  if(counts.track||counts.drill){drag+=0.10;accel*=1.15;}
-  else{drag+=0.58;accel*=0.68;topSpeed-=75;}
+  if(counts.track||counts.drill){drag+=0.10;accel*=1.24;topSpeed+=35;}
+  else{drag+=0.68;accel*=0.62;topSpeed-=85;}
  }
  if(type==='cloud'){
   if(counts.prop||counts.glider||counts.balloon){
-   drag+=0.05;accel*=1.15;topSpeed+=60;airThrust+=40;
+   drag+=0.05;accel*=1.22;topSpeed+=90;airThrust+=40;
    if(r.grounded)r.vy-=150*dt; /* 雲の浮力（空中分はflightLift側） */}
-  else{drag+=0.42;accel*=0.74;topSpeed-=60;}
+  else{drag+=0.52;accel*=0.68;topSpeed-=80;}
  }
- if(counts.sail){var sailPush=(type==='headwind'?10:55)*counts.sail;
+ if(counts.sail){var sailPush=(type==='headwind'?10:65)*counts.sail*r.an.height.sailF;
   accel+=sailPush;airThrust+=sailPush; /* 帆は常時風を受ける（空中でも） */
   if(Math.abs(r.vx)>180)
    damageParts(r,dt*0.5,'帆の風荷重が根元に溜まった',
     function(p){return p.id==='sail';});}
  if(type==='tailwind'){
-  if(counts.sail){accel+=330*counts.sail;airThrust+=330*counts.sail;
+  if(counts.sail){var tailSail=390*counts.sail*r.an.height.sailF;
+   accel+=tailSail;airThrust+=tailSail;
    damageParts(r,dt*0.8,'追い風を帆の根元で受け続けた',
     function(p){return p.id==='sail';});}
-  if(counts.balloon){accel+=130*counts.balloon;airThrust+=130*counts.balloon;}
+  if(counts.balloon){var tailBal=145*counts.balloon*r.an.height.balloonF;
+   accel+=tailBal;airThrust+=tailBal;}
   if(counts.glider){accel+=90*counts.glider;airThrust+=90*counts.glider;}
   topSpeed+=90+(counts.sail||0)*75;
  }
  if(type==='headwind'){
-  if(counts.sail){accel-=120*counts.sail;airThrust-=120*counts.sail;
+  if(counts.sail){var headSail=125*counts.sail*r.an.height.sailF;
+   accel-=headSail;airThrust-=headSail;
    damageParts(r,dt*1.15,'向かい風を帆の根元で受け続けた',
     function(p){return p.id==='sail';});}
-  if(counts.wing){accel-=70*counts.wing;airThrust-=70*counts.wing;}
-  if(counts.glider){accel-=95*counts.glider;airThrust-=95*counts.glider;}
-  if(counts.balloon){accel-=80*counts.balloon;airThrust-=80*counts.balloon;}
+  if(counts.wing){accel-=55*counts.wing;airThrust-=55*counts.wing;}
+  if(counts.glider){accel-=70*counts.glider;airThrust-=70*counts.glider;}
+  if(counts.balloon){var headBal=90*counts.balloon*r.an.height.balloonF;
+   accel-=headBal;airThrust-=headBal;}
   topSpeed-=(counts.sail||0)*45+(counts.wing||0)*25+(counts.glider||0)*35
    +(counts.balloon||0)*35;
   if(mass>110)accel+=40;
  }
+ if(type==='flat'){
+  if(counts.track){drag+=0.13;accel*=0.92;}
+  else if(counts.tire){drag+=0.06;accel*=0.96;}
+  if(counts.drill){drag+=0.08;accel*=0.95;}
+ }
  if(type==='gap'&&r.grounded)drag+=0.5; /* 谷底の迂回路は遅い */
  if(type==='hill'&&(counts.tire||counts.track))accel*=1.12;
+ if(type==='hill'&&counts.ski&&!counts.track)accel*=0.80;
  if((type==='hill'||type==='mudhill')&&counts.magnet)accel*=1.18;
  if(type==='downhill'&&counts.ski)topSpeed+=70*counts.ski;
  if(type==='downhill')topSpeed+=40+(counts.crate||0)*20;
@@ -4878,20 +4996,21 @@ function stepRacer(r,dt){
  }
  /* 重力・空力 */
  var grav=type==='cloud'?820:1180;
- if(counts.balloon)grav-=140*counts.balloon;
+ if(counts.balloon)grav-=140*counts.balloon*r.an.height.balloonF;
  r.vy+=grav*dt;
  var inertiaF=r.an.inertiaFactor||1;
  if(!r.grounded){
   /* 揚力は速度依存・高度で減衰。速度が落ちれば失速して降りてくる */
   var refY=type==='gap'?seg.y0:groundY(course,r.x);
   var alt=Math.max(0,refY-r.bottom-r.y);
-  r.vy-=flightLift(counts,r.vx,alt,type,propFactor)*dt;
+  r.vy-=flightLift(counts,r.vx,alt,type,propFactor,r.an.height)*dt;
   if((counts.wing||counts.glider)&&r.vx<195){
    r.vy+=240*dt;r.va+=0.55*dt/inertiaF; /* 失速：落ちて機首が下がる */
   }
   if(counts.chute&&r.vy>240){r.vy=240;r.vx-=r.vx*0.55*dt;}
-  if(inp.l)r.va-=2.9*dt*(120/Math.max(60,mass))/inertiaF;
-  if(inp.r)r.va+=2.9*dt*(120/Math.max(60,mass))/inertiaF;
+  var airCtl=2.9*(1+Math.max(0,1.7-r.an.com.r)*0.18);
+  if(inp.l)r.va-=airCtl*dt*(120/Math.max(60,mass))/inertiaF;
+  if(inp.r)r.va+=airCtl*dt*(120/Math.max(60,mass))/inertiaF;
   r.airAngle+=r.va*dt;
  }else{
   if(inp.l)r.va-=1.5*dt/inertiaF;
@@ -4952,8 +5071,8 @@ function stepRacer(r,dt){
      y:gy+r.bottom-2,vx:-r.vx*0.25+(Math.random()-0.5)*170,
      vy:-Math.random()*150,col:type.indexOf('mud')===0?'#8a5a33':'#d9b98c',
      rad:4+Math.random()*7,life:0.75,max:0.75});
-    if(r.isPlayer&&shock.amount>7)
-     race.shake=Math.min(8,2+shock.amount*0.28);
+    if(r.isPlayer&&shock.amount>16)
+     race.shake=Math.min(8,2+shock.amount*0.16);
    }
    if(shock.amount>0.4){
     r.maxShock=Math.max(r.maxShock||0,shock.amount);
@@ -4969,12 +5088,12 @@ function stepRacer(r,dt){
     if(shock.align>0.55)
      damageParts(r,shock.amount*0.4,cause,function(p){return p.r<2;});
     /* 強い衝撃は速度も殺す。傾きの向きに回転も入る */
-    if(shock.amount>6){
-     r.vx*=Math.max(0.7,1-shock.amount*0.007);
+    if(shock.amount>16){
+     r.vx*=Math.max(0.68,1-shock.amount*0.004);
      var tiltSign=((r.angle-slopeA+Math.PI*3)%(Math.PI*2))-Math.PI;
      r.va+=(tiltSign>0?1:-1)*Math.min(1.1,shock.align*shock.amount*0.02);
     }
-    if(r.isPlayer&&shock.amount>=5){
+    if(r.isPlayer&&shock.amount>=13){
      SFX.land();
      toast('💥 着地衝撃 '+Math.round(shock.amount),
       (shock.align>0.35?'傾いて着地（角度ずれ'+tiltDeg+'°）。坂に角度を合わせよう'
@@ -6249,7 +6368,9 @@ function finishOnlineRace(){
  var myRank=sorted.map(function(e){return e.id;}).indexOf(online.youId)+1;
  var me=race&&race.online?race.racers[0]:null;
  var myResult=results[online.youId]||{};
- /* 自分の記録・コース解放は1人モードと同じ扱い */
+ /* 自分の記録はランキングに残すが、コース解放は1人モード専用。
+    記録保存前に解放状態を固定し、オンライン記録で解放が進まないようにする */
+ loadProgress();
  var records=loadRecords(),highlights=[],bannerLines=[];
  function recordIt(kind,value,label){
   if(!(value>0))return;
@@ -6266,19 +6387,10 @@ function finishOnlineRace(){
  recordIt('speed',myResult.maxSpeedKmh,'最高速度');
  recordIt('jump',myResult.maxJump,'最高飛距離');
  saveRecords(records);
- var unlockMsg='';
- if(myResult.finishTime!==null&&myResult.finishTime!==undefined&&
-    online.race.course+2>loadProgress()&&online.race.course<99){
-  saveProgress(online.race.course+2);
-  unlockMsg='🔓 コース'+(online.race.course+2)+'「'+
-   COURSES[online.race.course+1].name+'」が解放されました！';
- }
  var banner=$('recordBanner');
  banner.innerHTML=bannerLines.map(esc).join('<br>');
  banner.classList.toggle('on',bannerLines.length>0);
  $('resultRecords').innerHTML=
-  (unlockMsg?'<div class="rankEmpty" style="font-weight:900;color:#ffd93d">'+
-   esc(unlockMsg)+'</div>':'')+
   rankingsHTML(records,highlights,online.race.course);
  $('resultTitle').textContent='結果：'+myRank+'位 / '+sorted.length+
   '台（'+course.name+'・オンライン）';
