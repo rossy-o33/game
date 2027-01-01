@@ -526,7 +526,7 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
   <div class="setupHead"><h2>🌐 オンライン対戦</h2><span class="grow"></span><button id="onlineBack">ホーム</button></div>
   <div class="panel">
    <div class="panelLabel" style="font-weight:800;margin-bottom:6px">名前</div>
-   <input id="onlineName" maxlength="10" value="ひろ" style="width:100%">
+   <input id="onlineName" maxlength="10" value="ひろ" style="width:100%" aria-label="名前">
    <div class="panelLabel" style="font-weight:800;margin:12px 0 6px">キャラクター</div>
    <div class="driverPick" id="driverPick"></div>
    <div class="sub" style="margin-top:10px">使うマシン：<b id="onlineCarName"></b>（ロビーで変更・改造できます）</div>
@@ -4360,8 +4360,8 @@ function coursePickHTML(idx,subExtra){
  var rec=loadRecords(),best=rec.time[idx]&&rec.time[idx][0];
  return '<span class="cpNum">'+(idx+1)+'</span>'+
   '<span class="cpMain"><span class="cpName">🏁 '+esc(c.name)+'</span>'+
-  '<span class="cpSub">'+theme.name+'テーマ・難易度'+courseStars(idx)+
-  (best?'・ベスト '+fmtRecordValue('time',best.v):'・ベストまだなし')+
+  '<span class="cpSub">'+theme.name+'・難易度'+courseStars(idx)+
+  (best?'・ベスト '+fmtRecordValue('time',best.v):'・ベストなし')+
   (subExtra||'')+'</span></span>'+
   '<span class="cpArrow">コース変更 ▾</span>';
 }
@@ -4394,7 +4394,7 @@ function openCourseSheet(context){
     var b=document.createElement('button');
     b.className='courseCell'+(idx===current?' sel':'')+(locked?' locked':'');
     b.disabled=locked||(onlineMode&&!isOnlineHost());
-    b.innerHTML='<span class="ccName">'+(locked?'🔒 ':(idx+1)+'. ')+
+    b.innerHTML='<span class="ccName">'+(locked?'🔒 ':'')+(idx+1)+'. '+
      esc(c.name)+'</span><span class="ccSub">難易度'+courseStars(idx)+
      (locked?'・前のコースをクリアで解放'
       :best?'・ベスト '+fmtRecordValue('time',best.v):'・ベストまだなし')+
@@ -4443,8 +4443,7 @@ $('cpuPick').onclick=function(){SFX.click();openCpuSheet('setup');};
 function renderSetup(){
  var unlocked=loadProgress();
  if(state.course>=unlocked)state.course=unlocked-1;
- $('coursePick').innerHTML=coursePickHTML(state.course,
-  '・解放'+unlocked+'/100');
+ $('coursePick').innerHTML=coursePickHTML(state.course);
  $('cpuPick').innerHTML=cpuPickHTML(state.cpuCount,state.cpuLevel);
  buildRaceCarFilter($('raceCarFilter'),$('raceCarFilterPanel'),
   state.carFilter,function(f){state.carFilter=f;renderSetup();});
