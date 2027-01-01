@@ -131,7 +131,7 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
 #paletteHint{display:none} /* 効果はタップ時のポップアップで表示 */
 .garageActions{display:flex;gap:6px;align-items:stretch}
 .garageActions button{min-height:44px;padding:6px 8px;font-size:15px}
-#saveCar{flex:1;font-size:16px}
+#saveCar{flex:1;font-size:15px;white-space:nowrap}
 #slotInfo{font-size:12.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 車カード（登録12台＋デフォルト）：サムネイル＋名前＋適性率％の
    コンパクト3列グリッド。詳細は選択中車パネルに固定表示 */
@@ -283,6 +283,26 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
  background:rgba(13,38,60,.78)}
 #countdown{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:4;
  font-size:clamp(72px,24vw,130px);font-weight:900;text-shadow:0 6px 0 rgba(0,0,0,.3);pointer-events:none}
+/* 実況コメント欄：レース表示と操作ボタンの間の固定帯。
+   キャラ・マシン・HUD・ボタンと絶対に重ならない（リスト11） */
+#raceComments{flex:none;display:flex;align-items:center;gap:9px;
+ min-height:68px;max-height:68px;overflow:hidden;
+ padding:7px calc(12px + env(safe-area-inset-right)) 7px calc(12px + env(safe-area-inset-left));
+ background:linear-gradient(180deg,rgba(10,32,52,.96),rgba(8,26,42,.98));
+ border-top:3px solid rgba(255,176,46,.75)}
+#raceComments .rcLabel{flex:none;font-size:13px;font-weight:900;color:#123;
+ background:#ffb02e;border-radius:999px;padding:4px 9px}
+#raceCommentList{flex:1;min-width:0;line-height:1.3}
+#raceCommentList .rcNow{font-size:16.5px;font-weight:900;white-space:nowrap;
+ overflow:hidden;text-overflow:ellipsis}
+#raceCommentList .rcSub{font-size:13px;font-weight:700;color:#ffe08a;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#raceCommentList .rcPrev{font-size:12.5px;font-weight:700;opacity:.62;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-height:700px){
+ #raceComments{min-height:58px;max-height:58px}
+ #raceCommentList .rcPrev{display:none}
+}
 #controls{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;
  padding:10px calc(12px + env(safe-area-inset-right))
          calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))) calc(12px + env(safe-area-inset-left));
@@ -478,7 +498,7 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
   <div class="palette" id="palette"></div>
   <div id="paletteHint">パーツを選んでマスをタップで配置。</div>
   <div class="garageActions">
-   <button id="saveCar" class="primary">この車を登録</button>
+   <button id="saveCar" class="primary">保存してレース設定へ</button>
    <button id="openCarSheet">🚗 車一覧</button>
    <button id="openInfoSheet">詳細</button>
   </div>
@@ -586,6 +606,7 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
     <button id="btnRespawn">復帰</button>
    </div>
   </div>
+  <div id="raceComments" aria-live="polite"><span class="rcLabel">実況</span><div id="raceCommentList"></div></div>
   <div id="controls">
    <div class="ctlGroup">
     <button class="ctl" id="btnL" aria-label="左に傾ける">‹</button>
@@ -4341,15 +4362,11 @@ $('saveCar').onclick=function(){
  }
  lsSet('mr1a_cars',state.saved);SFX.check();
  showMsg('「'+state.edit.name+'」を登録しました（'+state.saved.length+'/'+SLOT_CAP+'台）');
- /* 案A：レース設定／ロビーから来たら、設定保持のまま戻って選択状態にする */
- if(state.garageReturn==='setup'||state.garageReturn==='lobby'){
-  state.raceCar={kind:'saved',index:state.editSlot};
-  hidePartInfo();closeSheet('carSheet');closeSheet('infoSheet');
-  if(state.garageReturn==='setup'){renderSetup();show('setupScreen');}
-  else{sendOnlineProfile();renderLobby();show('lobbyScreen');}
-  return;
- }
- renderGarage();
+ /* 保存したら入口によらず必ずゲームスタート画面へ（リスト11）。
+    以前はホーム／結果からガレージに入った場合だけガレージに残り、
+    「切り替わる時と切り替わらない時がある」状態だった。
+    オンラインのロビーから来た時だけロビーへ戻る */
+ returnFromGarage(state.editSlot);
 };
 $('copyCar').onclick=function(){
  if(state.saved.length>=SLOT_CAP){showMsg('登録枠は'+SLOT_CAP+'台までです。');return;}
@@ -4393,6 +4410,37 @@ $('resetParts').onclick=function(){
  SFX.click();renderGarage();
  showMsg('配置をクリアしました。座席だけの状態です。');
 };
+/* ガレージから戻る（保存時／保存せず戻る時）。
+   保存時（savedIndex>=0）は保存した車を選択状態にして、
+   オンラインのロビー経由ならロビー、それ以外は入口によらず
+   レース設定（ゲームスタート画面）へ必ず切り替える。
+   画面切替を先に行い、描画で例外が出ても切り替わり自体は保証する */
+function returnFromGarage(savedIndex){
+ var saved=savedIndex!==undefined&&savedIndex!==null&&savedIndex>=0;
+ disarmReset();hidePartInfo();
+ closeSheet('carSheet');closeSheet('infoSheet');
+ var inLobby=state.garageReturn==='lobby'&&
+  typeof online!=='undefined'&&online&&online.code;
+ if(saved){
+  state.raceCar={kind:'saved',index:savedIndex};
+  markCarUsed('saved',savedIndex);
+  state.carFilter='all';state.carFilterOpen=false;
+ }
+ var target=saved?(inLobby?'lobbyScreen':'setupScreen')
+  :state.garageReturn==='setup'?'setupScreen'
+  :inLobby?'lobbyScreen':'homeScreen';
+ show(target);
+ try{
+  if(target==='setupScreen')renderSetup();
+  else if(target==='lobbyScreen'){
+   if(saved)sendOnlineProfile();
+   renderLobby();
+  }
+ }catch(e){
+  if(typeof console!=='undefined'&&console.error)
+   console.error('returnFromGarage render failed',e);
+ }
+}
 function openGarage(returnTo,mode){
  state.garageReturn=returnTo||'home';
  if(mode==='modify'){
@@ -4404,15 +4452,13 @@ function openGarage(returnTo,mode){
  }
  $('garageBack').textContent=
   state.garageReturn==='home'?'ホーム':'保存せず戻る';
+ $('saveCar').textContent=state.garageReturn==='lobby'
+  ?'保存してロビーへ':'保存してレース設定へ';
  disarmReset();hidePartInfo();buildPalette();renderGarage();
  show('garageScreen');
 }
 $('goGarage').onclick=function(){SFX.click();openGarage('home');};
-$('garageBack').onclick=function(){SFX.click();disarmReset();hidePartInfo();
- closeSheet('carSheet');closeSheet('infoSheet');
- if(state.garageReturn==='setup'){renderSetup();show('setupScreen');}
- else if(state.garageReturn==='lobby'){renderLobby();show('lobbyScreen');}
- else show('homeScreen');};
+$('garageBack').onclick=function(){SFX.click();returnFromGarage(-1);};
 $('openCarSheet').onclick=function(){SFX.click();hidePartInfo();
  renderCarLists();openSheet('carSheet');};
 $('closeCarSheet').onclick=function(){SFX.click();closeSheet('carSheet');};
@@ -4690,8 +4736,31 @@ function refreshRacer(r){
   bottom=Math.max(bottom,lp.y+rad);});
  r.bottom=bottom;
 }
+/* 実況コメント：レース表示の下の固定コメント欄に出す。
+   キャンバス上に重ねないので、キャラ・マシン・HUD・ボタンと
+   どの種類のコメントでも被らない（リスト11）。
+   最新を大きく、理由（sub）と直前のコメントを小さく残す */
+function renderRaceComments(){
+ var el=$('raceCommentList');if(!el)return;
+ var list=(race&&race.comments)||[];
+ if(!list.length){
+  el.innerHTML='<div class="rcNow">🏁 スタート！</div>';return;}
+ var now=list[list.length-1],prev=list[list.length-2];
+ var html='<div class="rcNow">'+esc(now.text)+'</div>';
+ if(now.sub)html+='<div class="rcSub">'+esc(now.sub)+'</div>';
+ else if(prev)html+='<div class="rcPrev">'+esc(prev.text)+
+  (prev.sub?'　'+esc(prev.sub):'')+'</div>';
+ el.innerHTML=html;
+}
 function toast(text,sub){if(!race)return;
- race.toast={text:text,sub:sub||'',until:race.time+2.6};}
+ sub=sub||'';
+ var list=race.comments||(race.comments=[]);
+ var last=list[list.length-1];
+ if(last&&last.text===text&&last.sub===sub&&race.time-last.at<1.2)return;
+ list.push({text:text,sub:sub,at:race.time});
+ while(list.length>6)list.shift();
+ race.toast={text:text,sub:sub,until:race.time+2.6};
+ renderRaceComments();}
 /* パーティクル上限（iPhoneで重くならないよう全体で制限） */
 var MAX_PARTICLES=220;
 function addParticle(p){if(race&&race.particles.length<MAX_PARTICLES)
@@ -4774,11 +4843,16 @@ function beginRace(course,courseIndex,racers,opt){
  race={course:course,courseIndex:courseIndex,racers:racers,
   test:!!opt.test,online:!!opt.online,phase:opt.phase||'count',
   countT:opt.countT!==undefined?opt.countT:3.2,
-  time:opt.time||0,camX:0,camY:0,debris:[],particles:[],toast:null,lastCount:4,
+  time:opt.time||0,camX:0,camY:0,debris:[],particles:[],toast:null,
+  comments:[{text:(opt.test?'🔧 テスト走行':'🏁 '+course.name),
+   sub:racers.length+'台でスタート！',at:0}],lastCount:4,
   shake:0,playerRank:1,rankFlashT:-9,rankToastT:0,goalFxDone:false,
   opt:opt,fuelCans:[],syncT:0,raceId:opt.raceId||0};
  for(var fx=5200;fx<course.length-1200;fx+=5200)race.fuelCans.push(fx);
  $('btnExit').textContent=race.online?'退出':'やめる';
+ renderRaceComments();
+ /* 保存完了などの汎用メッセージがレース画面に残らないように消す */
+ $('toast').classList.remove('on');clearTimeout(toastTimer);
  updateBoostBtn();
  show('raceScreen');resizeCanvas();
  race.last=performance.now();
@@ -5792,23 +5866,8 @@ function drawHUD(player,t){
    ctx.fillText('🪽 '+dist.toFixed(1)+' m',12+jw/2,142);
   }
  }
- /* トースト */
- if(race.toast&&t<race.toast.until){
-  var tw=Math.max(190,cw-124),tcx=12+tw/2;
-  ctx.fillStyle='rgba(13,38,60,.90)';
-  rr(12,176,tw,race.toast.sub?72:48,15);ctx.fill();
-  ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=2;ctx.stroke();
-  ctx.fillStyle='#fff';ctx.font='900 18px -apple-system,sans-serif';
-  var main=race.toast.text;
-  while(ctx.measureText(main).width>tw-20&&main.length>4)main=main.slice(0,-2);
-  ctx.fillText(main,tcx,race.toast.sub?197:201);
-  if(race.toast.sub){
-   ctx.font='bold 14px -apple-system,sans-serif';ctx.fillStyle='#ffe08a';
-   var sub=race.toast.sub;
-   while(ctx.measureText(sub).width>tw-20&&sub.length>4)sub=sub.slice(0,-2);
-   ctx.fillText(sub,tcx,226);
-  }
- }
+ /* 実況コメントはキャンバスに描かない（下の固定コメント欄へ）。
+    ここに重ねるとキャラ・マシンと被るため（リスト11） */
 }
 /* ---------- 結果 ---------- */
 function finishRace(){
@@ -6494,7 +6553,8 @@ window.__mr={startRace:startRace,stepRacer:stepRacer,DEFAULTS:DEFAULTS,
  getRace:function(){return race;},setInput:function(v){input=v;},
  getOnline:function(){return online;},renderLobby:renderLobby,
  openCourseSheet:openCourseSheet,openCpuSheet:openCpuSheet,
- openGarage:openGarage,startOnlineRace:startOnlineRace,
+ openGarage:openGarage,returnFromGarage:returnFromGarage,
+ toast:toast,startOnlineRace:startOnlineRace,
  applyRemoteState:applyRemoteState,finishOnlineRace:finishOnlineRace,
  onOnlineMessage:onOnlineMessage,stepGhost:stepGhost};
 buildPalette();
