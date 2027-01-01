@@ -459,7 +459,7 @@ input,select{font:inherit;font-size:16px;font-weight:700;border-radius:10px;
  <!-- HOME -->
  <section id="homeScreen" class="screen on">
   <h1>自作マシン<br>地獄レース</h1>
-  <div class="sub">パーツ20種を組んで、テーマ10種・全100コース（各約1分）をCPUと同時レース。エンジンは熱と燃費が代償。コースに合わせた組み方が勝つ！</div>
+  <div class="sub">パーツ20種を組んで、テーマ10種・全100コース（各約1分）をCPUと同時レース。エンジンは熱と燃費が代償で、熱100%のオーバーヒートはブレーキで冷ますまで大きく遅れる。コースに合わせた組み方が勝つ！</div>
   <div class="spacer"></div>
   <div class="panel row">
    <label>名前 <input id="playerName" maxlength="10" value="ひろ" style="width:130px"></label>
@@ -676,7 +676,7 @@ var COLS=6,ROWS=4,SEAT={c:2,r:1},CELL=36,COST_CAP=100,WEIGHT_CAP=150;
 var PARTS={
  tire:  {name:'大タイヤ',cost:14,mass:18,w:58,h:58,desc:'泥・急坂に強い。重くて平地は遅い'},
  tireS: {name:'小タイヤ',cost:10,mass:10,w:44,h:44,desc:'平地で速い。泥に沈む'},
- engine:{name:'エンジン',cost:18,mass:26,w:56,h:48,desc:'加速と上り坂。重く、熱と燃料が代償。2台目は効果が大きく落ちる。高い位置だと水・泥で水没しない'},
+ engine:{name:'エンジン',cost:18,mass:26,w:56,h:48,desc:'加速と上り坂。重く、熱と燃料が代償。熱100%でオーバーヒートし、冷めるまで出力が大きく落ちて応力も増える。2台目は効果が大きく落ちる。高い位置だと水・泥で水没しない'},
  booster:{name:'ブースター',cost:20,mass:14,w:72,h:46,desc:'直線とジャンプで爆速。燃費は最悪'},
  wing:  {name:'羽根',cost:14,mass:6,w:84,h:26,desc:'ジャンプで滑空。向かい風に弱い'},
  prop:  {name:'プロペラ',cost:20,mass:12,w:112,h:28,desc:'谷・水・空で浮く。横風に流される'},
@@ -692,7 +692,7 @@ var PARTS={
  magnet:{name:'磁石タイヤ',cost:16,mass:16,w:56,h:56,desc:'急坂・氷・金属床に張り付く。重い'},
  gear:  {name:'ギア',cost:12,mass:8,w:54,h:48,desc:'加速を最高速に変換。直線向き'},
  tank:  {name:'燃料タンク',cost:10,mass:14,w:50,h:58,desc:'燃料容量+55。重い'},
- fan:   {name:'冷却ファン',cost:12,mass:8,w:54,h:54,desc:'エンジンの熱を冷やす。2台エンジンの熱は完全には消せない'},
+ fan:   {name:'冷却ファン',cost:12,mass:8,w:54,h:54,desc:'エンジンの熱を冷やす。2台エンジンはファン2台か、ブレーキで冷ます駆け引きが要る'},
  glider:{name:'グライダー翼',cost:16,mass:8,w:100,h:32,desc:'長距離を滑空。向かい風に弱い'}
 };
 /* パレットのカテゴリ分け（20種でも選びやすく） */
@@ -782,7 +782,9 @@ function analyzeDesign(d){
  if(!counts.engine&&!counts.booster&&!counts.sail&&!counts.prop)
   warnings.push('動力（エンジン／ブースター／帆／プロペラ）が無いので、かなり遅くなります');
  if((counts.engine||0)>=2&&!counts.fan)
-  warnings.push('エンジン'+counts.engine+'台は熱がたまって出力が落ちます。冷却ファンで冷やすか、推進系を分担させましょう');
+  warnings.push('エンジン'+counts.engine+'台は熱がたまって100%でオーバーヒートします。冷めるまで加速・最高速が大きく落ち、応力も増えます。冷却ファンで冷やすか、推進系を分担させましょう');
+ else if((counts.engine||0)>=2&&(counts.fan||0)<2)
+  warnings.push('エンジン'+counts.engine+'台は冷却ファン1台でも熱がたまります。100%でオーバーヒートする前にブレーキで冷ますか、ファンを増やしましょう');
  if((counts.engine||0)>=3)
   warnings.push('エンジン3台以上は効果が逓減し、熱と燃費と重量ばかり増えます');
  if((counts.booster||0)>=1&&(counts.engine||0)>=1&&!counts.tank)
@@ -833,7 +835,7 @@ function analyzeDesign(d){
    'タイヤ間隔が狭く荷重が集中しています。タイヤを離すと速くなります');
   var wheelTypes={};wheels.forEach(function(w){
    if(['tire','tireS','track','spring'].indexOf(w.id)>=0)wheelTypes[w.id]=1;});
-  if(Object.keys(wheelTypes).length>=2){pen+=0.07;
+  if(Object.keys(wheelTypes).length>=2){pen+=0.11;
    wheelLoad.reasons.push('足まわりの種類が混ざっていて、転がり抵抗が増えています。統一すると速くなります');}
   if(wheels.length===1){pen+=0.15;
    wheelLoad.reasons.push('タイヤが1つだけで荷重が集中しています');}
@@ -912,22 +914,41 @@ function drivePower(counts,type){
   ((counts.magnet&&(type==='metal'||type==='hill'||type==='mudhill'))?90*counts.magnet:0)+
   ((counts.track&&(type==='snow'||type==='sand'||type==='mud'||type==='mudhill'))?80*counts.track:0);
 }
-/* 熱：エンジン台数で急増、ファンと速度と水で冷える。55を超えると出力低下 */
-function heatRate(counts,vx,boosting,type){
+/* 熱：エンジン台数で急増、ファンと速度と水で冷える。50を超えると
+   出力が目に見えて落ち、100%でオーバーヒート状態に入る。
+   オーバーヒートは75%まで冷ますまで解除されず、その間は加速・
+   最高速・ブースター/プロペラ推力が大きく落ち、エンジンまわりの
+   応力も溜まる（放置の代償）。ブレーキ中はエンジン負荷が切れて
+   強く冷えるので、減速して冷ます駆け引きが成立する */
+var OVERHEAT_ON=100,OVERHEAT_OFF=75;
+function heatRate(counts,vx,boosting,type,braking,overheated){
  var eng=counts.engine||0;
  /* プロペラも回し続けると熱を持つ（常時飛行の代償） */
- if(!eng)return -14+(counts.prop||0)*2.2;
- var heat=Math.pow(eng,1.35)*3.4+(boosting?2.2:0)+(counts.prop||0)*1.1;
- if(type==='ash')heat*=1.7;
+ if(!eng)return -14+(counts.prop||0)*(braking?0.4:2.2)-(braking?4:0);
+ var heat=Math.pow(eng,1.35)*3.35+(boosting?1.4:0)+(counts.prop||0)*1.1;
+ if(type==='ash')heat*=1.2;
+ if(type==='sand')heat*=1.18; /* 灼熱の砂地も熱がたまる */
  /* 冷却ファン1台では2台エンジンの熱を消し切れない（2台でも低速・火山では溜まる） */
- var cool=2.2+(counts.fan||0)*2.3+Math.min(1.6,Math.abs(vx||0)/320)+
+ var cool=2.2+(counts.fan||0)*2.5+Math.min(1.6,Math.abs(vx||0)/320)+
   (type==='water'?5:0)+(type==='snow'||type==='ice'?2.2:0);
+ if(braking){ /* ブレーキ＝スロットルオフ。発熱はほぼ止まり、ファンも効く */
+  heat*=0.12;cool+=40+(counts.fan||0)*4;
+ }
+ /* オーバーヒート中は出力制限（リンプモード）で発熱も落ちる。
+    ファンありなら走りながらゆっくり冷め、ファンなしはブレーキが要る */
+ if(overheated){heat*=0.35;cool+=1.5;}
  return heat-cool;
 }
+/* 加速の熱係数：50%まで無傷、80%で0.65、100%で0.42。
+   オーバーヒート中はさらに0.75倍（stepRacer側で掛ける） */
 function heatFactor(heat){
- if(heat<=55)return 1;
- return Math.max(0.66,1-(heat-55)/45*0.34);
+ if(heat<=50)return 1;
+ if(heat<=80)return 1-(heat-50)/30*0.35;
+ return Math.max(0.42,0.65-(heat-80)/20*0.23);
 }
+/* 最高速の熱係数：熱100%で約0.74倍、オーバーヒート中は約0.69倍まで落ちる。
+   以前は100%でも0.94倍しか落ちず、代償がほぼ見えなかった */
+function heatTopFactor(hFactor){return 0.55+0.45*hFactor;}
 function fuelCapacity(counts){return 100+(counts.tank||0)*55;}
 function fuelUseRate(counts,boosting){
  var r=Math.pow(counts.engine||0,1.22)*2.4;
@@ -996,7 +1017,7 @@ function benchmarkDesign(d,a){
      a.support.max-a.com.c);return m<0?-34+m*20:Math.min(2,m*1.5);})():-20))},
   {label:'丈夫さ',value:'応力'+a.maxStress,score:clampScore(
    104-a.maxStress*0.95-a.avgStress*0.25)},
-  {label:'熱・燃費',value:(counts.engine||0)>=2&&!counts.fan?'熱注意':'',
+  {label:'熱・燃費',value:(counts.engine||0)>=2&&!counts.fan?'オーバーヒート注意':(counts.engine||0)>=2&&(counts.fan||0)<2?'熱注意':'',
    score:clampScore(
    94-Math.pow(counts.engine||0,1.5)*15-(counts.booster||0)*15
    +(counts.fan||0)*13+(counts.tank||0)*11-(mass-90)*0.22
@@ -1495,7 +1516,9 @@ if(typeof module!=='undefined'&&module.exports){
  module.exports={PARTS:PARTS,DEFAULTS:DEFAULTS,COURSES:COURSES,
   analyzeDesign:analyzeDesign,benchmarkDesign:benchmarkDesign,
   baseTopSpeed:baseTopSpeed,drivePower:drivePower,enginePower:enginePower,
-  heatRate:heatRate,heatFactor:heatFactor,fuelCapacity:fuelCapacity,
+  heatRate:heatRate,heatFactor:heatFactor,heatTopFactor:heatTopFactor,
+  OVERHEAT_ON:OVERHEAT_ON,OVERHEAT_OFF:OVERHEAT_OFF,
+  COST_CAP:COST_CAP,WEIGHT_CAP:WEIGHT_CAP,fuelCapacity:fuelCapacity,
   fuelUseRate:fuelUseRate,PART_CATS:PART_CATS,THEMES:THEMES,
   generateCourse:generateCourse,cpuDesignFor:cpuDesignFor,
   cpuStrengthFor:cpuStrengthFor,CPU_STRONG:CPU_STRONG,CPU_STRONG_B:CPU_STRONG_B,
@@ -4313,7 +4336,7 @@ function renderGarage(){
   '　'+supTxt+'　最大応力 '+a.maxStress+'</div>';
  if(reasons.length)html+='<div style="margin-top:6px"><b>応力の理由</b><br>'+reasons.slice(0,5).join('<br>')+'</div>';
  html+='<div style="margin-top:6px" class="sub">重い物は中央寄り、接続は2か所以上、足まわりは離して置くと壊れにくく速い。'+
-  'エンジンは重く、熱と燃料が代償で2台目から効果が落ちる。帆は追い風、プロペラは谷・水・空、'+
+  'エンジンは重く、熱と燃料が代償で2台目から効果が落ちる。熱100%でオーバーヒートし、75%まで冷ますまで加速・最高速が大きく落ちて応力も増える（ブレーキで冷やせる）。コスト上限100の中でテーマ適性と冷却を両立させるのが組み方の要点。帆は追い風、プロペラは谷・水・空、'+
   'ブースターは直線、キャタピラは泥・雪・砂、スキーは雪・氷、スクリューは水、磁石タイヤは急坂・金属床、'+
   'ギアは最高速、グライダーは滑空が得意。帆・風船・翼は高いほど風と浮力を受け、エンジンは高いほど水・泥で水没しない。逆に工場・洞窟・氷では低重心が安定する。コースのテーマに合わせて高さも組み替えよう。'+
   'レース中は着地・衝突・転倒・ブースター・無理な体勢で応力が溜まり、限界で警告のあと外れる。'+'応力はレース全体で蓄積し、チェックポイントでは外れたパーツが再装着されるだけで応力は戻らない（無理な組み方はまたすぐ外れる）。</div>';
@@ -4715,6 +4738,7 @@ function localPos(p){return{x:(p.c-SEAT.c)*CELL,y:(p.r-SEAT.r-0.5)*CELL};}
 function makeRacer(design,name,isPlayer,skill,startX){
  var r={design:cloneDesign(design),name:name,isPlayer:!!isPlayer,skill:skill||1,
   x:startX,y:0,vx:0,vy:0,angle:0,va:0,grounded:true,fuel:100,heat:0,heatWarned:false,
+  overheated:false,overheatT:0,
   partsState:design.parts.map(function(p){return{part:p,damage:0,warned:false,detached:false};}),
   checkpoint:0,finishTime:null,maxJump:0,jumpStartX:null,airAngle:0,flips:0,
   maxShock:0,shockCount:0,
@@ -4883,6 +4907,12 @@ function cpuInput(r,dt){
   inp.b=r.fuel>20?1:0;
  var normC=Math.abs(((r.angle+Math.PI*3)%(Math.PI*2))-Math.PI);
  if(r.grounded&&((seg.type==='downhill'&&r.vx>640)||normC>1.25))inp.br=1;
+ /* CPUもオーバーヒートしたら平地・下りでブレーキして冷ます
+    （放置すると出力低下＋応力で大きく遅れるため） */
+ if(r.overheated&&r.grounded&&r.vx>250&&
+    (seg.type==='flat'||seg.type==='downhill'||seg.type==='tailwind')){
+  inp.br=1;inp.b=0;
+ }
  return inp;
 }
 function stepRacer(r,dt){
@@ -4899,7 +4929,7 @@ function stepRacer(r,dt){
     （プロペラ・帆・追い風）だけ。タイヤ駆動は空中では効かないので、
     飛び続けると空気抵抗で速度が落ち、揚力を失って降りてくる */
  var accel=0,airThrust=0,propFactor=1,wl=r.an.wheelLoad;
- var hFactor=heatFactor(r.heat);
+ var hFactor=heatFactor(r.heat)*(r.overheated?0.75:1);
  if(!inp.br){
   var fuelFactor=(r.fuel>0||!counts.engine)?1:0.45; /* 燃料切れは弱く進む */
   accel+=power*0.78*Math.pow(100/mass,0.40)*(r.isPlayer?1:r.skill)*
@@ -4911,7 +4941,7 @@ function stepRacer(r,dt){
  r.braking=!!inp.br;
  r.boosting=!!(inp.b&&boosterAvailable(counts)&&r.fuel>0);
  if(r.boosting){
-  var thrust=560*Math.pow(100/mass,0.55)*(counts.booster);
+  var thrust=560*Math.pow(100/mass,0.55)*(counts.booster)*(0.35+0.65*hFactor);
   r.vx+=Math.cos(r.angle)*thrust*dt;
   r.vy+=Math.sin(r.angle)*thrust*dt;
   r.fuel=Math.max(0,r.fuel-dt*13);
@@ -4931,7 +4961,7 @@ function stepRacer(r,dt){
  }
  if(counts.prop&&!inp.br){ /* プロペラは浮力＋前進。谷・水・雲で特に強いが
      燃料と熱を食い、単独では浮き続けられない（揚力はflightLift側） */
-  propFactor=r.fuel>0?1:0.35; /* 燃料切れは弱く回るだけ */
+  propFactor=(r.fuel>0?1:0.35)*(0.4+0.6*hFactor); /* 燃料切れ・熱で弱く回るだけ */
   if(r.fuel>0)r.fuel=Math.max(0,r.fuel-dt*2.6*counts.prop);
   accel+=propThrust(counts,true,r.an.height)*propFactor;
   airThrust+=propThrust(counts,false,r.an.height)*propFactor;
@@ -4943,7 +4973,7 @@ function stepRacer(r,dt){
  }
  /* 区間効果 */
  var drag=0.20+wl.penalty*0.22,
-  topSpeed=baseTopSpeed(counts,r.an.cost)*wl.factor*(r.topFactor||1)*(0.82+0.18*hFactor);
+  topSpeed=baseTopSpeed(counts,r.an.cost)*wl.factor*(r.topFactor||1)*heatTopFactor(hFactor);
  if(type==='mud'||type==='mudhill'||type==='muddown'){
   var mudTier=(counts.tire||counts.drill||counts.track)?0:(counts.balloon||counts.spring)?1:2;
   drag+=[0.12,0.38,0.62][mudTier];
@@ -5248,12 +5278,29 @@ function stepRacer(r,dt){
  if(r.grounded&&Math.abs(r.vx)>200&&Math.random()<0.55)
   addParticle({x:r.x-44,y:gy+r.bottom-4,vx:-r.vx*0.3,vy:-30-Math.random()*50,
    col:type.indexOf('mud')===0?'#8a5a33':'#dec49b',rad:4+Math.random()*7,life:0.8,max:0.8});
- /* 熱の蓄積・冷却 */
+ /* 熱の蓄積・冷却。ブレーキ中はスロットルオフで強く冷える */
  r.heat=Math.max(0,Math.min(100,
-  r.heat+heatRate(counts,r.vx,r.boosting,type)*dt));
+  r.heat+heatRate(counts,r.vx,r.boosting,type,!!inp.br,r.overheated)*dt));
+ if(!r.overheated&&r.heat>=OVERHEAT_ON){
+  r.overheated=true;r.overheatT=0;
+  if(r.isPlayer)toast('🔥 オーバーヒート！出力が大きく低下',
+   'ブレーキ・水・雪で'+OVERHEAT_OFF+'%まで冷まそう。放置すると応力も増えて壊れる');
+ }else if(r.overheated){
+  r.overheatT+=dt;
+  /* 熱でエンジンまわりが傷む：放置するほど外れやすくなる */
+  damageParts(r,dt*3.5,'オーバーヒートの熱でエンジンまわりが傷んだ',
+   function(p){return p.id==='engine'||p.id==='prop'||p.id==='booster';});
+  if(r.heat<=OVERHEAT_OFF){
+   r.overheated=false;
+   if(r.isPlayer)toast('❄ エンジンが冷えた','出力が戻った。次は100%の前にブレーキで冷まそう');
+  }
+ }else if(r.heat>=92){
+  damageParts(r,dt*1.5,'エンジンが熱を持ち、接続部が傷み始めた',
+   function(p){return p.id==='engine'||p.id==='prop'||p.id==='booster';});
+ }
  if(r.heat>72&&!r.heatWarned){r.heatWarned=true;
   if(r.isPlayer)toast('🔥 エンジンが熱い！出力低下中',
-   '冷却ファン・水・雪で冷やそう');}
+   '100%でオーバーヒート。ブレーキ・冷却ファン・水・雪で冷やそう');}
  if(r.heat<45)r.heatWarned=false;
  if(r.heat>88&&Math.random()<0.5)
   addParticle({x:r.x-20,y:r.y-34,vx:-r.vx*0.15,vy:-70-Math.random()*50,
@@ -5844,8 +5891,10 @@ function drawHUD(player,t){
  gauge(10,gw,(fuelPct<18&&Math.sin(t*9)>0?'⚠ ':'⛽ ')+
   Math.round(player.fuel),fuelPct,
   fuelPct<18?'#ff5347':'#29b6f6');
- gauge(18+gw,gw,'🔥 '+Math.round(player.heat)+'%',player.heat,
-  player.heat>=72?'#ff3b30':player.heat>=55?'#ff9f2e':'#ffb02e');
+ gauge(18+gw,gw,(player.overheated?'🔥限界':'🔥 ')+
+  Math.round(player.heat)+'%',player.heat,
+  player.overheated?(Math.sin(t*10)>0?'#ff3b30':'#8f1d16')
+   :player.heat>=72?'#ff3b30':player.heat>=50?'#ff9f2e':'#ffb02e');
  var maxDmg=player.partsState.reduce(function(a,s2){
   return s2.detached?a:Math.max(a,s2.damage);},0);
  gauge(26+gw*2,gw,'応力 '+Math.round(maxDmg)+'%',maxDmg,
